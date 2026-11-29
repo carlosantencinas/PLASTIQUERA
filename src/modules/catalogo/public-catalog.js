@@ -101,10 +101,15 @@ export function renderPublicCatalog(root) {
     grid.innerHTML = filtered.length ? filtered.map(item => {
       const photos = imageUrlsFor(item);
       const cover = photos[0] || '';
+      const promo=item.productoSemana;
+      const promoActive=Boolean(promo&&Date.parse(promo.fin)>Date.now());
+      const promoEnd=promoActive?new Date(promo.fin).toLocaleDateString('es-BO',{day:'2-digit',month:'2-digit'}):'';
+      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-old-price">${money(promo.precioAnterior??item.precioVenta)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
       return `
-      <article class="public-catalog-card">
+      <article class="public-catalog-card ${promoActive?'is-weekly-product':''}">
         <div class="public-catalog-image">
           ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(item.nombre)}" loading="lazy">` : '<div class="public-catalog-no-image">AM3D</div>'}
+          ${promoActive ? `<div class="public-catalog-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
           ${item.coleccionCatalogo?.id ? `<div class="public-catalog-collection-mark">${item.coleccionCatalogo.iconUrl ? `<img src="${escapeHtml(item.coleccionCatalogo.iconUrl)}" alt="">` : ''}<span>${escapeHtml(item.coleccionCatalogo.nombre||'Colección')}</span></div>` : ''}
           ${cover ? `<button type="button" class="public-catalog-zoom" data-zoom-id="${escapeHtml(item.id)}" aria-label="Ampliar galería de ${escapeHtml(item.nombre || 'producto')}" title="Ver fotografías">${photos.length>1?'<span>⌕</span><small>'+photos.length+'</small>':'⌕'}</button>` : ''}
         </div>
@@ -114,7 +119,7 @@ export function renderPublicCatalog(root) {
           <p>${escapeHtml(item.descripcion || 'Trabajo de impresión 3D.')}</p>
           ${Array.isArray(item.colores)&&item.colores.length?'<div class="public-catalog-colors" aria-label="Colores disponibles">'+item.colores.map(color=>'<span>'+escapeHtml(color)+'</span>').join('')+'</div>':''}
           ${item.otrosColoresPedido?'<p class="public-catalog-other-colors">Otros colores disponibles a pedido</p>':''}
-          <strong class="public-catalog-price">${money(item.precioVenta)}</strong>
+          ${priceMarkup}
           <a class="public-catalog-whatsapp public-catalog-whatsapp-card" href="${escapeHtml(whatsappUrl(item.nombre, item.codigo))}" target="_blank" rel="noopener noreferrer">Consultar o comprar</a>
         </div>
       </article>`;
@@ -133,6 +138,9 @@ export function renderPublicCatalog(root) {
   onSnapshot(collection(db, 'catalogo_publico'), snapshot => {
     records = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
       .sort((a, b) => {
+        const aWeekly=Boolean(a.productoSemana&&Date.parse(a.productoSemana.fin)>Date.now());
+        const bWeekly=Boolean(b.productoSemana&&Date.parse(b.productoSemana.fin)>Date.now());
+        if(aWeekly!==bWeekly)return aWeekly?-1:1;
         const aSeason=Boolean(a.coleccionCatalogo?.id),bSeason=Boolean(b.coleccionCatalogo?.id);
         if(aSeason!==bSeason)return aSeason?-1:1;
         const seasonOrder=String(a.coleccionCatalogo?.nombre||'').localeCompare(String(b.coleccionCatalogo?.nombre||''),'es');
