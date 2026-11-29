@@ -167,6 +167,19 @@ async function synchronizePublicCatalog() {
   const generatedIds = new Set([...publishedProducts.map(productDocumentId), ...eligibleJobs.map(documentId)]);
   const existing = await getDocs(publicCatalogRef);
   const existingById = new Map(existing.docs.map(snapshot => [snapshot.id, snapshot.data() || {}]));
+  // Las campañas pertenecen al catálogo, no al documento comercial de origen.
+  // Se conservan al regenerar las fichas para no borrar colecciones ni ofertas semanales.
+  const preserveCampaignMetadata = id => {
+    const previous = existingById.get(id) || {};
+    const metadata = {};
+    if (Object.prototype.hasOwnProperty.call(previous, 'coleccionCatalogo')) {
+      metadata.coleccionCatalogo = previous.coleccionCatalogo;
+    }
+    if (Object.prototype.hasOwnProperty.call(previous, 'productoSemana')) {
+      metadata.productoSemana = previous.productoSemana;
+    }
+    return metadata;
+  };
   const operations = [];
 
   // Retira documentos gestionados que ya no están publicados y aplica las retiradas manuales.
@@ -204,7 +217,7 @@ async function synchronizePublicCatalog() {
       productoNombre: String(product.nombre || '').slice(0, 160),
       actualizadoEn: Date.now(),
     };
-    operations.push({ type: 'set', ref: doc(publicCatalogRef, id), data: { ...base, ...overrideFields(id) } });
+    operations.push({ type: 'set', ref: doc(publicCatalogRef, id), data: { ...base, ...preserveCampaignMetadata(id), ...overrideFields(id) } });
   }
 
   // Trabajos: la fotografía se hereda del producto vinculado.
@@ -233,7 +246,7 @@ async function synchronizePublicCatalog() {
       productoNombre: String(product.nombre || '').slice(0, 160),
       actualizadoEn: Date.now(),
     };
-    operations.push({ type: 'set', ref: doc(publicCatalogRef, id), data: { ...base, ...overrideFields(id) } });
+    operations.push({ type: 'set', ref: doc(publicCatalogRef, id), data: { ...base, ...preserveCampaignMetadata(id), ...overrideFields(id) } });
   }
 
   // Publicaciones antiguas sin producto/trabajo de origen también se pueden editar y reactivar.
