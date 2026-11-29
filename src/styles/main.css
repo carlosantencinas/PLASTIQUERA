@@ -1555,12 +1555,15 @@ body { background: #f5f5f2; }
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:18px;scroll-snap-align:start;scroll-snap-stop:always
 }
-.public-catalog-lightbox-item img{
-  display:block;width:min(92vw,1100px);height:min(72vh,760px);
-  object-fit:contain;border-radius:8px
+.public-catalog-lightbox-photo{
+  position:relative;display:grid;place-items:center;
+  width:min(92vw,1100px);height:min(72vh,760px);flex:0 0 auto
+}
+.public-catalog-lightbox-photo>img:first-child{
+  display:block;width:100%;height:100%;object-fit:contain;border-radius:8px
 }
 .public-catalog-lightbox-no-image{
-  display:grid;place-items:center;width:min(92vw,1100px);height:min(65vh,650px);
+  display:grid;place-items:center;width:100%;height:100%;
   color:#aab3c2;background:#222a38;border-radius:8px
 }
 .public-catalog-lightbox-caption strong{
@@ -1583,7 +1586,7 @@ body { background: #f5f5f2; }
   .public-catalog-zoom{width:38px;height:38px;right:9px;bottom:9px}
   .public-catalog-lightbox-close{top:10px;right:10px;width:42px;height:42px}
   .public-catalog-lightbox-item{padding:62px 12px 122px;gap:14px}
-  .public-catalog-lightbox-item img{width:96vw;height:64vh}
+  .public-catalog-lightbox-photo{width:96vw;height:64vh}
   .public-catalog-lightbox-caption{width:calc(100% - 24px);padding:10px 14px;bottom:max(12px,env(safe-area-inset-bottom))}
 }
 
@@ -1883,24 +1886,25 @@ body { background: #f5f5f2; }
 
 
 /* Logo transparente propio de cada colección: solo se muestra en la vista ampliada */
-.public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
+.public-catalog-lightbox-photo>img.public-catalog-lightbox-collection-logo{
   position:absolute;
   z-index:3;
-  top:50%;
-  left:50%;
-  width:min(58%,520px);
-  height:min(48%,520px);
+  right:14px;
+  bottom:14px;
+  width:min(22%,180px);
+  height:min(22%,180px);
   object-fit:contain;
-  object-position:center;
-  transform:translate(-50%,-50%);
+  object-position:right bottom;
   opacity:.96;
   pointer-events:none;
   user-select:none;
 }
 @media(max-width:600px){
-  .public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
-    width:min(68%,360px);
-    height:min(42%,360px);
+  .public-catalog-lightbox-photo>img.public-catalog-lightbox-collection-logo{
+    right:9px;
+    bottom:9px;
+    width:min(27%,120px);
+    height:min(24%,120px);
   }
 }
 .catalog-collection-zoom-logo-preview{

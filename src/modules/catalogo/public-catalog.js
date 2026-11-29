@@ -77,14 +77,19 @@ export function renderPublicCatalog(root) {
       const displayPrice = promoActive ? promo.precioOferta : item.precioVenta;
       return `
       <figure class="public-catalog-lightbox-item" data-product-name="${escapeHtml(item.nombre || 'Trabajo')}" data-product-price="${escapeHtml(money(displayPrice))}">
-        ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>${collection.overlayUrl ? `<img class="public-catalog-lightbox-collection-logo" src="${escapeHtml(collection.overlayUrl)}" alt="" aria-hidden="true">` : ''}` : ''}
+        ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>` : ''}
         ${promoActive ? `<div class="public-catalog-lightbox-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
-        ${item.imagenUrl ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre || 'Producto')}" loading="lazy">` : '<div class="public-catalog-lightbox-no-image">Imagen no disponible</div>'}
+        <div class="public-catalog-lightbox-photo">
+          ${item.imagenUrl ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre || 'Producto')}" loading="lazy">` : '<div class="public-catalog-lightbox-no-image">Imagen no disponible</div>'}
+          ${collection?.overlayUrl ? `<img class="public-catalog-lightbox-collection-logo" src="${escapeHtml(collection.overlayUrl)}" alt="" aria-hidden="true">` : ''}
+        </div>
       </figure>`;
     }).join('');
     const initialItem = items[index];
     lightboxCaption.querySelector('strong').textContent = initialItem?.nombre || 'Trabajo';
-    lightboxCaption.querySelector('b').textContent = money(initialItem?.precioVenta);
+    const initialPromo=initialItem?.productoSemana;
+    const initialPromoActive=Boolean(initialPromo&&Date.parse(initialPromo.fin)>Date.now());
+    lightboxCaption.querySelector('b').textContent = money(initialPromoActive?initialPromo.precioOferta:initialItem?.precioVenta);
     galleryObserver = new IntersectionObserver(entries => {
       const active = entries.filter(entry => entry.isIntersecting)
         .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
