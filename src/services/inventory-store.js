@@ -176,6 +176,64 @@ export function applyJobMaterials(jobId, jobData) {
   }
 }
 
+/**
+ * Regulariza consumos de trabajos históricos realizados que todavía no tienen
+ * movimientos de inventario. Valida todos los stocks antes de descontar nada.
+ * Es idempotente: cualquier trabajo con movimientos existentes se omite.
+ */
+export function applyHistoricalCompletedJobMaterials(jobs = []) {
+  const candidates = (Array.isArray(jobs) ? jobs : []).filter(job =>
+    job?.id && (job.data?.estadoTrabajo || 'realizado') === 'realizado' &&
+    !inventoryState.jobMovements.some(movement => movement.jobId === job.id)
+  );
+  const prepared = [];
+  const totals = new Map();
+  for (const job of candidates) {
+    const rows = Array.isArray(job.data?.materiales) && job.data.materiales.length
+      ? job.data.materiales
+      : [{ materialId: job.data?.materialId || 'manual', gramos: job.data?.gramos }];
+    const requested = rows.map(row => ({
+      materialId: String(row.materialId || 'manual'),
+      grams: Number(row.gramos ?? row.grams ?? 0),
+      color: String(row.color || '').trim(),
+      extruder: row.extruder || null,
+      source: 'historical-completed-job-backfill',
+    })).filter(row => row.grams > 0 && row.materialId !== 'manual');
+    if (!requested.length) continue;
+    let valid = true;
+    for (const row of requested) {
+      const material = getMaterialById(row.materialId);
+      if (!Number.isFinite(row.grams) || !material || material.unidad !== 'g') { valid = false; break; }
+    }
+    if (!valid) continue;
+    prepared.push({ job, requested });
+    for (const row of requested) totals.set(row.materialId, (totals.get(row.materialId) || 0) + row.grams);
+  }
+  for (const [materialId, grams] of totals) {
+    const material = getMaterialById(materialId);
+    if (grams > Number(material.stock || 0) + 1e-9) {
+      throw new Error(`Stock insuficiente de ${material.nombre}. Disponible: ${Number(material.stock || 0).toFixed(2)} g; requerido para regularizar: ${grams.toFixed(2)} g. No se modificó ningún stock.`);
+    }
+  }
+  const movements = [];
+  for (const { job, requested } of prepared) {
+    for (const row of requested) {
+      const material = getMaterialById(row.materialId);
+      material.stock = Math.max(0, Number(material.stock || 0) - row.grams);
+      const movement = {
+        id: makeId('consumo-historico'), jobId: job.id, jobNombre: String(job.data.nombre || ''),
+        materialId: material.id, materialNombre: material.nombre, materialColor: row.color,
+        extruder: row.extruder, source: row.source, movementType: 'historical-completed-job-consumption',
+        grams: row.grams, costoUnitario: Number(material.costoPromedio || 0),
+        costoTotal: row.grams * Number(material.costoPromedio || 0), fecha: Date.now(),
+      };
+      inventoryState.jobMovements.push(movement);
+      movements.push(movement);
+    }
+  }
+  return { jobsProcessed: prepared.length, movements, gramsByMaterial: Object.fromEntries(totals) };
+}
+
 /** Compatibilidad con trabajos históricos que utilizaban un solo filamento. */
 export function applyJobMaterial(jobId, jobData) {
   const movements = applyJobMaterials(jobId, jobData);
