@@ -1883,7 +1883,7 @@ body { background: #f5f5f2; }
 
 
 /* Logo transparente propio de cada colección: solo se muestra en la vista ampliada */
-.public-catalog-lightbox-collection-logo{
+.public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
   position:absolute;
   z-index:3;
   top:50%;
