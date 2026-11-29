@@ -52,6 +52,7 @@ export function renderPublicCatalog(root) {
   const lightboxScroll = lightbox.querySelector('.public-catalog-lightbox-scroll');
   const lightboxCaption = lightbox.querySelector('.public-catalog-lightbox-caption');
   let galleryObserver = null;
+  let weeklyExpiryTimer = null;
   const closeLightbox = () => {
     lightbox.classList.remove('is-open');
     lightbox.setAttribute('aria-hidden', 'true');
@@ -134,6 +135,11 @@ export function renderPublicCatalog(root) {
       if (frame) frame.innerHTML = '<div class="public-catalog-no-image">Imagen no disponible</div>';
     }, { once: true }));
   };
+  const scheduleWeeklyExpiry = () => {
+    if(weeklyExpiryTimer) clearTimeout(weeklyExpiryTimer);
+    const nextExpiry=records.map(item=>Date.parse(item.productoSemana?.fin||'')).filter(value=>Number.isFinite(value)&&value>Date.now()).sort((a,b)=>a-b)[0];
+    if(nextExpiry) weeklyExpiryTimer=setTimeout(()=>{render();scheduleWeeklyExpiry();},Math.max(0,nextExpiry-Date.now()+1000));
+  };
   search.addEventListener('input', render);
   onSnapshot(collection(db, 'catalogo_publico'), snapshot => {
     records = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
@@ -147,6 +153,7 @@ export function renderPublicCatalog(root) {
         return seasonOrder||String(a.nombre||'').localeCompare(String(b.nombre||''),'es');
       });
     render();
+    scheduleWeeklyExpiry();
   }, error => {
     console.error('Error de lectura Firestore en catalogo_publico:', {
       code: error.code, message: error.message, projectId: db.app?.options?.projectId,
