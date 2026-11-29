@@ -78,7 +78,7 @@ export function renderPublicCatalog(root) {
       return `
       <figure class="public-catalog-lightbox-item" data-product-name="${escapeHtml(item.nombre || 'Trabajo')}" data-product-price="${escapeHtml(money(displayPrice))}">
         ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>` : ''}
-        ${promoActive ? `<div class="public-catalog-lightbox-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
+        ${promoActive ? `<div class="public-catalog-lightbox-weekly-badge"><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
         <div class="public-catalog-lightbox-photo">
           ${item.imagenUrl ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre || 'Producto')}" loading="lazy">` : '<div class="public-catalog-lightbox-no-image">Imagen no disponible</div>'}
           ${collection?.overlayUrl ? `<img class="public-catalog-lightbox-collection-logo" src="${escapeHtml(collection.overlayUrl)}" alt="" aria-hidden="true">` : ''}
@@ -117,13 +117,12 @@ export function renderPublicCatalog(root) {
       const cover = photos[0] || '';
       const promo=item.productoSemana;
       const promoActive=Boolean(promo&&Date.parse(promo.fin)>Date.now());
-      const promoEnd=promoActive?new Date(promo.fin).toLocaleDateString('es-BO',{day:'2-digit',month:'2-digit'}):'';
-      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-old-price">${money(promo.precioAnterior??item.precioVenta)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><span class="public-catalog-cost-reference">Descuento: ${money(promo.montoDescuento??0)} (calculado sobre el costo)</span><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
+      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
       return `
       <article class="public-catalog-card ${promoActive?'is-weekly-product':''}">
         <div class="public-catalog-image">
           ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(item.nombre)}" loading="lazy">` : '<div class="public-catalog-no-image">AM3D</div>'}
-          ${promoActive ? `<div class="public-catalog-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
+          ${promoActive ? `<div class="public-catalog-weekly-badge"><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
           ${item.coleccionCatalogo?.id ? `<div class="public-catalog-collection-mark">${item.coleccionCatalogo.iconUrl ? `<img src="${escapeHtml(item.coleccionCatalogo.iconUrl)}" alt="">` : ''}<span>${escapeHtml(item.coleccionCatalogo.nombre||'Colección')}</span></div>` : ''}
           ${cover ? `<button type="button" class="public-catalog-zoom" data-zoom-id="${escapeHtml(item.id)}" aria-label="Ampliar galería de ${escapeHtml(item.nombre || 'producto')}" title="Ver fotografías">${photos.length>1?'<span>⌕</span><small>'+photos.length+'</small>':'⌕'}</button>` : ''}
         </div>
