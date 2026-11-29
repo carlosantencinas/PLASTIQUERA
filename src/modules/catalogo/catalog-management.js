@@ -1,10 +1,13 @@
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase.js';
 import { appState, saveAppState } from '../../services/app-store.js';
+import { auth } from '../../services/firebase.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const money = value => 'Bs ' + Number(value || 0).toLocaleString('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fields = ['tipoRegistro','codigo','nombre','descripcion','precioVenta','colores','otrosColoresPedido','productoNombre'];
+const CLOUDINARY_CLOUD_NAME='ixkzxqpv';
+const CLOUDINARY_UPLOAD_PRESET='plastiqueria_productos';
 let records = [];
 
 function overrides() {
@@ -12,6 +15,30 @@ function overrides() {
   if (!appState.settings.catalogoPublicaciones || typeof appState.settings.catalogoPublicaciones !== 'object') appState.settings.catalogoPublicaciones = {};
   return appState.settings.catalogoPublicaciones;
 }
+
+function collections() {
+  if(!Array.isArray(appState.settings.catalogoColecciones)) appState.settings.catalogoColecciones=[];
+  return appState.settings.catalogoColecciones;
+}
+function collectionFor(id) { return collections().find(item=>item.id===id&&item.active!==false)||null; }
+async function uploadCollectionIcon(file,id) {
+  if(!file) return '';
+  if(!auth?.currentUser) throw new Error('Debes iniciar sesión para subir el icono.');
+  if(!['image/png','image/webp','image/svg+xml'].includes(file.type)) throw new Error('Usa un icono PNG, WebP o SVG. Para conservar transparencia, se recomienda PNG o SVG.');
+  if(file.size>4*1024*1024) throw new Error('El icono debe pesar como máximo 4 MB.');
+  const data=new FormData();data.append('file',file);data.append('upload_preset',CLOUDINARY_UPLOAD_PRESET);
+  data.append('public_id','coleccion-'+String(id||'nueva').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+Date.now());
+  const response=await fetch('https://api.cloudinary.com/v1_1/'+CLOUDINARY_CLOUD_NAME+'/image/upload',{method:'POST',body:data});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.secure_url) throw new Error(result?.error?.message||'Cloudinary no pudo guardar el icono.');
+  return result.secure_url;
+}
+function collectionMetadata(id) { const item=collectionFor(id);return item?{id:item.id,nombre:item.nombre,iconUrl:item.iconUrl||''}:null; }
+async function syncCollectionToPublicDocs(id,metadata) {
+  const affected=records.filter(record=>(overrides()[record.id]?.collectionId||record.coleccionCatalogo?.id||'')===id&&!record._archived);
+  await Promise.all(affected.map(record=>updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:metadata})));
+}
+
 function safeFields(source={}) {
   const result={};
   for(const key of fields) if(source[key]!==undefined) result[key]=source[key];
@@ -43,7 +70,9 @@ async function loadRecords() {
     .map(([id,value])=>({id,...safeFields(value.fields||{}),_archived:true}));
   records=[...live,...archived].map(record=>{
     const override=stored[record.id];
-    return override?.fields?{...record,...safeFields(override.fields)}:record;
+    const merged=override?.fields?{...record,...safeFields(override.fields)}:record;
+    const collectionId=override?.collectionId||record.coleccionCatalogo?.id||'';
+    return {...merged,collectionId,coleccionCatalogo:collectionMetadata(collectionId)||record.coleccionCatalogo||null};
   }).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
 }
 function renderList(root) {
@@ -59,14 +88,16 @@ function renderList(root) {
   root.querySelector('#catalog-admin-list').innerHTML=filtered.length?filtered.map(item=>{
     const archived=item._archived||overrides()[item.id]?.visible===false;
     const image=item.imagenUrl?'<img src="'+esc(item.imagenUrl)+'" alt="" loading="lazy">':'<div class="catalog-admin-no-image">AM3D</div>';
-    return '<article class="catalog-admin-card"><div class="catalog-admin-thumb">'+image+'</div><div class="catalog-admin-info"><span class="catalog-admin-status '+(archived?'is-hidden':'is-live')+'">'+(archived?'RETIRADA':'PUBLICADA')+'</span><h3>'+esc(item.nombre||'Publicación')+'</h3><small>'+esc(item.codigo||item.id)+' · '+(item.tipoRegistro==='trabajo'?'Trabajo':'Producto')+'</small><strong>'+money(item.precioVenta)+'</strong><p>'+esc(item.descripcion||'Sin descripción')+'</p></div><div class="catalog-admin-actions"><button type="button" class="management-button secondary" data-catalog-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button '+(archived?'':'danger')+'" data-catalog-toggle="'+esc(item.id)+'">'+(archived?'Volver a publicar':'Retirar')+'</button></div></article>';
+    const season=item.coleccionCatalogo;
+    const seasonTag=season?'<span class="catalog-admin-collection-tag">'+(season.iconUrl?'<img src="'+esc(season.iconUrl)+'" alt="">':'')+esc(season.nombre)+'</span>':'';
+    return '<article class="catalog-admin-card"><div class="catalog-admin-thumb">'+image+'</div><div class="catalog-admin-info"><span class="catalog-admin-status '+(archived?'is-hidden':'is-live')+'">'+(archived?'RETIRADA':'PUBLICADA')+'</span>'+seasonTag+'<h3>'+esc(item.nombre||'Publicación')+'</h3><small>'+esc(item.codigo||item.id)+' · '+(item.tipoRegistro==='trabajo'?'Trabajo':'Producto')+'</small><strong>'+money(item.precioVenta)+'</strong><p>'+esc(item.descripcion||'Sin descripción')+'</p></div><div class="catalog-admin-actions"><button type="button" class="management-button secondary" data-catalog-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button '+(archived?'':'danger')+'" data-catalog-toggle="'+esc(item.id)+'">'+(archived?'Volver a publicar':'Retirar')+'</button></div></article>';
   }).join(''):'<p class="management-empty">No hay publicaciones en esta vista.</p>';
 }
 function openEditor(root,record) {
   const dialog=document.createElement('dialog');
   dialog.className='management-form-dialog catalog-admin-dialog';
   const colors=Array.isArray(record.colores)?record.colores.join(', '):'';
-  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">GESTIÓN DEL CATÁLOGO</p><h3>Editar publicación</h3><p>Los cambios afectan la ficha pública, no el costo ni el historial del taller.</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Nombre público<input name="nombre" maxlength="160" required></label><label class="management-field">Código visible<input name="codigo" maxlength="80"></label><label class="management-field">Descripción pública<textarea name="descripcion" rows="4" maxlength="1200"></textarea></label><label class="management-field">Precio público (Bs)<input name="precioVenta" type="number" min="0" step="0.01" required></label><p class="catalog-image-note">La fotografía se toma del producto registrado en PLASTIQUERA. Para cambiarla, edita la imagen del producto.</p><label class="management-field">Colores disponibles<input name="colores" placeholder="Negro, blanco, rojo"><small>Separa los colores con comas.</small></label><label class="catalog-publish-other-colors"><input name="otrosColoresPedido" type="checkbox"> Mostrar «Otros colores disponibles a pedido»</label><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar cambios</button></div></form>';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">GESTIÓN DEL CATÁLOGO</p><h3>Editar publicación</h3><p>Los cambios afectan la ficha pública, no el costo ni el historial del taller.</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Nombre público<input name="nombre" maxlength="160" required></label><label class="management-field">Código visible<input name="codigo" maxlength="80"></label><label class="management-field">Descripción pública<textarea name="descripcion" rows="4" maxlength="1200"></textarea></label><label class="management-field">Precio público (Bs)<input name="precioVenta" type="number" min="0" step="0.01" required></label><p class="catalog-image-note">La fotografía se toma del producto registrado en PLASTIQUERA. Para cambiarla, edita la imagen del producto.</p><label class="management-field">Colores disponibles<input name="colores" placeholder="Negro, blanco, rojo"><small>Separa los colores con comas.</small></label><label class="catalog-publish-other-colors"><input name="otrosColoresPedido" type="checkbox"> Mostrar «Otros colores disponibles a pedido»</label><label class="management-field">Temporada o colección<select name="collectionId"><option value="">Sin colección especial</option>'+collections().map(item=>'<option value="'+esc(item.id)+'">'+esc(item.nombre)+'</option>').join('')+'</select><small>Las publicaciones de una colección se muestran primero en el catálogo.</small></label><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar cambios</button></div></form>';
   const form=dialog.querySelector('form');
   form.elements.nombre.value=record.nombre||'';
   form.elements.codigo.value=record.codigo||'';
@@ -74,6 +105,7 @@ function openEditor(root,record) {
   form.elements.precioVenta.value=Number(record.precioVenta||0);
   form.elements.colores.value=colors;
   form.elements.otrosColoresPedido.checked=record.otrosColoresPedido===true;
+  form.elements.collectionId.value=record.collectionId||'';
   dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -91,12 +123,15 @@ function openEditor(root,record) {
       otrosColoresPedido:form.elements.otrosColoresPedido.checked,
       productoNombre:record.productoNombre||record.nombre||'',
     });
-    overrides()[record.id]={...previous,visible:previous.visible!==false,fields:nextFields};
+    const collectionId=form.elements.collectionId.value;
+    const nextCollection=collectionMetadata(collectionId);
+    overrides()[record.id]={...previous,visible:previous.visible!==false,fields:nextFields,collectionId};
     const submit=form.querySelector('[type="submit"]');
     submit.disabled=true;submit.textContent='Guardando…';
     try {
       const saved=await saveAppState();
       if(!saved)throw new Error('Firestore no confirmó el guardado.');
+      if(!record._archived) await updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:nextCollection});
       dialog.close();
       await loadRecords();
       renderList(root);
