@@ -181,21 +181,29 @@ function renderHistory(filters = {}) {
     plateado:'#b9c0ca', silver:'#b9c0ca', dorado:'#c9a227', gold:'#c9a227',
   };
   const statusLabels = { cotizacion:'Cotización', pendiente:'Pendiente', realizado:'Realizado' };
-  const normalized = value => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+  const normalized = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const matches = (value, filter) => !filter || normalized(value).includes(normalized(filter));
+  const searchableMoney = value => {
+    const amount = Number(value || 0);
+    return [money(amount), amount.toFixed(2), amount.toFixed(0), String(amount)].join(' ');
+  };
   const filteredJobs = jobs.filter(job => {
     const data = job.data || {};
     const materials = Array.isArray(data.materiales) ? data.materiales : [];
-    const filamentText = materials.map(item => [item.color, getMaterialById(item.materialId)?.nombre].filter(Boolean).join(' ')).join(' ');
+    const filamentText = materials.map(item => {
+      const linked = getMaterialById(item.materialId);
+      return [item.color, linked?.nombre, linked?.colorHex, item.materialId].filter(Boolean).join(' ');
+    }).join(' ') + ' ' + String(data.materialNombre || '');
     const date = new Date(data.fecha || job.createdAt || 0);
-    const dateValue = Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0,10);
+    const dateValue = Number.isNaN(date.getTime()) ? '' : dateInput(date.getTime());
+    const statusValue = data.estadoTrabajo || 'realizado';
     return matches([data.nombre, data.cliente].join(' '), filters.trabajo)
-      && matches(statusLabels[data.estadoTrabajo || 'realizado'] || data.estadoTrabajo, filters.estado)
+      && matches([statusValue, statusLabels[statusValue] || ''].join(' '), filters.estado)
       && matches(dateValue, filters.fecha)
-      && matches(filamentText || data.materialNombre || '', filters.filamento)
-      && matches(money(job.calc?.costoTotal), filters.costo)
-      && matches(money(job.calc?.precioVenta), filters.precio)
-      && matches(money(job.calc?.ganancia), filters.ganancia);
+      && matches(filamentText, filters.filamento)
+      && matches(searchableMoney(job.calc?.costoTotal), filters.costo)
+      && matches(searchableMoney(job.calc?.precioVenta), filters.precio)
+      && matches(searchableMoney(job.calc?.ganancia), filters.ganancia);
   });
   const filterInput = (key, placeholder, type = 'search') =>
     '<input class="job-history-filter" type="' + type + '" data-history-filter="' + key + '" value="' + escapeText(filters[key] || '') + '" placeholder="' + placeholder + '" aria-label="Filtrar por ' + placeholder + '">';
@@ -258,6 +266,25 @@ function renderHistory(filters = {}) {
     </table></div>
   `;
 }
+function filamentColorDescription(item) {
+  const name = String(item?.nombre || '').trim();
+  const hex = /^#[0-9a-f]{6}$/i.test(String(item?.colorHex || '')) ? item.colorHex.toUpperCase() : '';
+  const named = [
+    ['rojo', '#e53935', '🔴'], ['azul', '#2878d0', '🔵'], ['amarillo', '#fdd835', '🟡'],
+    ['verde', '#269b62', '🟢'], ['negro', '#202124', '⚫'], ['blanco', '#ffffff', '⚪'],
+    ['naranja', '#f28c28', '🟠'], ['morado', '#8e55b8', '🟣'], ['rosa', '#e879a8', '🩷'],
+    ['marrón', '#795548', '🟤'], ['cafe', '#795548', '🟤'], ['gris', '#8b929e', '⚙️'],
+  ];
+  const fromName = named.find(([label]) => new RegExp('\\b' + label.replace('ñ','ñ') + '\\b','i').test(name));
+  if (fromName) return { label: fromName[0][0].toUpperCase() + fromName[0].slice(1), emoji: fromName[2], hex };
+  if (hex) {
+    const rgb = [1,3,5].map(index => parseInt(hex.slice(index,index+2),16));
+    const nearest = named.map(entry => ({ entry, distance: Math.sqrt(entry[1].slice(1).match(/../g).map((v,i) => (parseInt(v,16)-rgb[i])**2).reduce((a,b)=>a+b,0)) })).sort((a,b)=>a.distance-b.distance)[0];
+    if (nearest && nearest.distance < 105) return { label: nearest.entry[0][0].toUpperCase()+nearest.entry[0].slice(1), emoji: nearest.entry[2], hex };
+  }
+  return { label: hex || 'Color no definido', emoji: '🎨', hex };
+}
+
 function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -422,7 +449,11 @@ export function renderJobsView(container) {
   function filamentRowMarkup(row = {}) {
     const options = ['<option value="manual">Costo manual / sin descuento</option>', ...inventoryState.materials
       .filter(item => item.categoria === 'Filamento' && item.unidad === 'g')
-      .map(item => { const color = /^#[0-9a-f]{6}$/i.test(String(item.colorHex || '')) ? item.colorHex.toUpperCase() : 'Sin color'; return `<option value="${escapeText(item.id)}">${escapeText(item.nombre)} · ${escapeText(color)} · ${Number(item.stock).toLocaleString('es-BO')} g · Bs ${(item.costoPromedio * 1000).toFixed(2)}/kg</option>`; })];
+      .map(item => {
+        const color = filamentColorDescription(item);
+        const colorText = color.hex ? color.label + ' · ' + color.hex : color.label;
+        return `<option value="${escapeText(item.id)}">${color.emoji} ${escapeText(item.nombre)} · ${escapeText(colorText)} · ${Number(item.stock).toLocaleString('es-BO')} g · Bs ${(item.costoPromedio * 1000).toFixed(2)}/kg</option>`;
+      })];
     const material = inventoryState.materials.find(item => item.id === row.materialId);
     const color = /^#[0-9a-f]{6}$/i.test(String(material?.colorHex || '')) ? material.colorHex : '';
     return `<div class="filament-row" data-filament-row data-extruder="${escapeText(row.extruder || '')}" data-source="${escapeText(row.source || 'manual')}">
@@ -471,7 +502,11 @@ export function renderJobsView(container) {
       const selected = select.value || 'manual';
       const options = ['<option value="manual">Costo manual / sin descuento</option>', ...inventoryState.materials
         .filter(item => item.categoria === 'Filamento' && item.unidad === 'g')
-        .map(item => { const color = /^#[0-9a-f]{6}$/i.test(String(item.colorHex || '')) ? item.colorHex.toUpperCase() : 'Sin color'; return `<option value="${escapeText(item.id)}">${escapeText(item.nombre)} · ${escapeText(color)} · ${Number(item.stock).toLocaleString('es-BO')} g · Bs ${(item.costoPromedio * 1000).toFixed(2)}/kg</option>`; })];
+        .map(item => {
+          const color = filamentColorDescription(item);
+          const colorText = color.hex ? color.label + ' · ' + color.hex : color.label;
+          return `<option value="${escapeText(item.id)}">${color.emoji} ${escapeText(item.nombre)} · ${escapeText(colorText)} · ${Number(item.stock).toLocaleString('es-BO')} g · Bs ${(item.costoPromedio * 1000).toFixed(2)}/kg</option>`;
+        })];
       select.innerHTML = options.join('');
       select.value = inventoryState.materials.some(item => item.id === selected && item.categoria === 'Filamento' && item.unidad === 'g') ? selected : 'manual';
       syncFilamentColor(row);
