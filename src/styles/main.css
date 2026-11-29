@@ -1861,3 +1861,22 @@ body { background: #f5f5f2; }
  .public-catalog-weekly-badge strong{font-size:18px}
  .public-catalog-sale-price{font-size:21px}
 }
+
+
+/* Catálogo AM3D · metadatos de campañas también visibles en el zoom */
+.public-catalog-lightbox-item{position:relative}
+.public-catalog-lightbox-collection-mark{position:absolute;z-index:2;top:76px;left:24px;display:flex;align-items:center;gap:7px;max-width:min(42vw,360px);padding:6px 10px 6px 6px;border:1px solid #ffffffbb;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 4px 16px #0004;color:#243047}
+.public-catalog-lightbox-collection-mark img{width:34px;height:34px;object-fit:contain}
+.public-catalog-lightbox-collection-mark span{font-size:11px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.public-catalog-lightbox-weekly-badge{position:absolute;z-index:2;top:76px;right:24px;display:grid;justify-items:center;gap:4px;padding:9px 13px;border:1px solid #ffffffaa;border-radius:11px;background:linear-gradient(135deg,#c51f25,#ef7c25);box-shadow:0 4px 16px #0005;color:#fff;text-align:center}
+.public-catalog-lightbox-weekly-badge span{font-size:9px;font-weight:950;letter-spacing:.04em}
+.public-catalog-lightbox-weekly-badge strong{font-size:23px;line-height:1}
+.public-catalog-cost-reference{flex-basis:100%;color:#64748b;font-size:10px;font-weight:750;text-decoration:none}
+@media(max-width:600px){
+ .public-catalog-lightbox-collection-mark{top:68px;left:12px;max-width:43vw;padding:4px 7px 4px 4px}
+ .public-catalog-lightbox-collection-mark img{width:27px;height:27px}
+ .public-catalog-lightbox-collection-mark span{font-size:9px}
+ .public-catalog-lightbox-weekly-badge{top:68px;right:12px;padding:7px 9px}
+ .public-catalog-lightbox-weekly-badge span{font-size:8px}
+ .public-catalog-lightbox-weekly-badge strong{font-size:19px}
+}
