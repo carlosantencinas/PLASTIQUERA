@@ -70,10 +70,18 @@ export function renderPublicCatalog(root) {
   });
   const openLightbox = (items, index) => {
     if (galleryObserver) galleryObserver.disconnect();
-    lightboxScroll.innerHTML = items.map(item => `
-      <figure class="public-catalog-lightbox-item" data-product-name="${escapeHtml(item.nombre || 'Trabajo')}" data-product-price="${escapeHtml(money(item.precioVenta))}">
+    lightboxScroll.innerHTML = items.map(item => {
+      const promo = item.productoSemana;
+      const promoActive = Boolean(promo && Date.parse(promo.fin) > Date.now());
+      const collection = item.coleccionCatalogo;
+      const displayPrice = promoActive ? promo.precioOferta : item.precioVenta;
+      return `
+      <figure class="public-catalog-lightbox-item" data-product-name="${escapeHtml(item.nombre || 'Trabajo')}" data-product-price="${escapeHtml(money(displayPrice))}">
+        ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>` : ''}
+        ${promoActive ? `<div class="public-catalog-lightbox-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
         ${item.imagenUrl ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre || 'Producto')}" loading="lazy">` : '<div class="public-catalog-lightbox-no-image">Imagen no disponible</div>'}
-      </figure>`).join('');
+      </figure>`;
+    }).join('');
     const initialItem = items[index];
     lightboxCaption.querySelector('strong').textContent = initialItem?.nombre || 'Trabajo';
     lightboxCaption.querySelector('b').textContent = money(initialItem?.precioVenta);
@@ -105,7 +113,7 @@ export function renderPublicCatalog(root) {
       const promo=item.productoSemana;
       const promoActive=Boolean(promo&&Date.parse(promo.fin)>Date.now());
       const promoEnd=promoActive?new Date(promo.fin).toLocaleDateString('es-BO',{day:'2-digit',month:'2-digit'}):'';
-      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-old-price">${money(promo.precioAnterior??item.precioVenta)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
+      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-cost-reference">Costo sin ganancia: ${money(promo.costoBase??promo.precioAnterior)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
       return `
       <article class="public-catalog-card ${promoActive?'is-weekly-product':''}">
         <div class="public-catalog-image">
