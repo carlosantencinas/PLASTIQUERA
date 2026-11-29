@@ -87,7 +87,9 @@ export function renderPublicCatalog(root) {
     }).join('');
     const initialItem = items[index];
     lightboxCaption.querySelector('strong').textContent = initialItem?.nombre || 'Trabajo';
-    lightboxCaption.querySelector('b').textContent = money(displayPrice);
+    const initialPromo=initialItem?.productoSemana;
+    const initialPromoActive=Boolean(initialPromo&&Date.parse(initialPromo.fin)>Date.now());
+    lightboxCaption.querySelector('b').textContent = money(initialPromoActive?initialPromo.precioOferta:initialItem?.precioVenta);
     galleryObserver = new IntersectionObserver(entries => {
       const active = entries.filter(entry => entry.isIntersecting)
         .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
