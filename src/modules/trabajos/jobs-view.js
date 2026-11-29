@@ -2,7 +2,7 @@ import { calculateJob } from '../../calculations/jobs.js';
 import JsBarcode from 'jsbarcode';
 import { appState, saveAppState } from '../../services/app-store.js';
 import { uploadProductImage } from '../../services/product-images.js';
-import { inventoryState, getMaterialById, applyJobMaterials, removeJobMaterial } from '../../services/inventory-store.js';
+import { inventoryState, getMaterialById, applyJobMaterials, applyHistoricalCompletedJobMaterials, removeJobMaterial } from '../../services/inventory-store.js';
 
 const money = value =>
   'Bs ' + Number(value || 0).toLocaleString('es-BO', {
@@ -338,7 +338,7 @@ export function renderJobsView(container) {
     <section class="jobs-module">
       <div class="jobs-intro">
         <div><p class="eyebrow">PRODUCCIÓN</p><h2>Trabajos de impresión</h2><p>Registra pedidos y calcula el costo real estimado de cada lote.</p></div>
-        <span class="jobs-local-tag">Sincronizado en Firestore</span>
+        <div class="jobs-intro-actions"><button type="button" class="job-action" id="backfillCompletedJobs">Descontar trabajos realizados anteriores</button><span class="jobs-local-tag">Sincronizado en Firestore</span></div>
       </div>
       <div class="jobs-stats" id="jobsStats"></div>
       <div class="jobs-layout">
@@ -625,6 +625,33 @@ export function renderJobsView(container) {
   });
 
   container.querySelector('#jobResetButton').addEventListener('click', reset);
+
+  container.querySelector('#backfillCompletedJobs').addEventListener('click', () => {
+    const eligible = jobs.filter(job => (job.data.estadoTrabajo || 'realizado') === 'realizado' &&
+      !inventoryState.jobMovements.some(movement => movement.jobId === job.id));
+    if (!eligible.length) {
+      window.alert('No hay trabajos realizados pendientes de descontar. Los trabajos que ya tienen movimientos de inventario se consideran procesados.');
+      return;
+    }
+    const preview = eligible.map(job => {
+      const rows = Array.isArray(job.data.materiales) && job.data.materiales.length
+        ? job.data.materiales : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos }];
+      return { name: job.data.nombre || 'Trabajo sin nombre', grams: rows.filter(row => row.materialId !== 'manual').reduce((sum,row) => sum + Number(row.gramos || 0),0) };
+    }).filter(row => row.grams > 0);
+    const total = preview.reduce((sum,row) => sum + row.grams,0);
+    const detail = preview.slice(0,12).map(row => '• '+row.name+': '+row.grams.toFixed(1)+' g').join('\n');
+    const more = preview.length > 12 ? '\n… y '+(preview.length-12)+' trabajos más.' : '';
+    if (!window.confirm('Se descontarán los consumos de '+preview.length+' trabajos realizados sin movimientos previos.\nTotal estimado: '+total.toFixed(1)+' g.\n\n'+detail+more+'\n\nNo se tocarán trabajos que ya tengan movimientos. Si el stock no alcanza, no se aplicará ningún descuento. ¿Continuar?')) return;
+    try {
+      const result = applyHistoricalCompletedJobMaterials(jobs);
+      saveAppState();
+      window.dispatchEvent(new Event('inventory:updated'));
+      refresh();
+      window.alert('Regularización completada: '+result.jobsProcessed+' trabajos y '+result.movements.length+' movimientos. El descuento quedó registrado y no se repetirá al volver a ejecutar esta acción.');
+    } catch (error) {
+      window.alert(error.message);
+    }
+  });
 
   history.addEventListener('input', event => {
     const field = event.target.closest('[data-history-filter]');
