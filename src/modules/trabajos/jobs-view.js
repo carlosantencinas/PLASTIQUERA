@@ -516,6 +516,7 @@ export function renderJobsView(container) {
     const settings = appState.settings || {};
     form.elements.precioKwh.value = String(settings.precioKwh ?? 0.70);
     form.elements.tipoImpresora.value = 'Anycubic Kobra X (FDM multicolor)';
+    form.elements.precioKg.value = String(settings.precioFilamentoKg ?? 95);
     setFilamentRows([{}]);
     form.elements.watts.value = String(settings.potenciaW ?? 1450);
     form.elements.mantenimiento.value = String(settings.mantenimientoHora ?? 1.50);
@@ -523,7 +524,6 @@ export function renderJobsView(container) {
     form.elements.tarifaHora.value = String(settings.tarifaHora ?? 20);
     form.elements.fallas.value = String(settings.fallas ?? 10);
     form.elements.margen.value = String(settings.margen ?? 40);
-    form.elements.precioKg.value = String(settings.precioFilamentoKg ?? 95);
     quoteReferenceFile = null; quoteReferenceUrl = '';
     const referencePreview = container.querySelector('#quoteReferencePreview');
     referencePreview.hidden = true; referencePreview.innerHTML = '';
