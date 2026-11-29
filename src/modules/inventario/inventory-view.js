@@ -109,11 +109,12 @@ function renderPurchases() {
     return '<div class="inventory-empty"><strong>Sin compras registradas</strong><span>El historial aparecerá aquí después de guardar la primera compra.</span></div>';
   }
   return `<div class="inventory-table-wrap"><table class="inventory-table">
-    <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Comprado por</th><th>Proveedor</th><th>Cantidad</th><th>Total</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Color</th><th>Comprado por</th><th>Proveedor</th><th>Cantidad</th><th>Total</th><th></th></tr></thead>
     <tbody>${purchases.map(item => `<tr>
       <td>${new Date(item.fecha).toLocaleDateString('es-BO')}</td>
       <td>${escapeText(item.categoria)}</td>
       <td><strong>${escapeText(item.nombre)}</strong></td>
+      <td>${item.colorHex ? `<span title="${escapeText(item.colorHex)}" style="display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid #999;background:${escapeText(item.colorHex)};vertical-align:middle"></span> ${escapeText(item.colorHex)}` : '—'}</td>
       <td>${escapeText(item.compradoPor || '—')}</td>
       <td>${escapeText(item.proveedor || '—')}</td>
       <td>${item.cantidad} ${UNIT_INFO[item.unidad]?.label || ''}</td>
