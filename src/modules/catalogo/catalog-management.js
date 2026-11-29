@@ -134,7 +134,7 @@ function openEditor(root,record) {
       if(!record._archived) await updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:nextCollection});
       dialog.close();
       await loadRecords();
-      renderList(root);
+      renderList(root);renderCollections(root);
       root.querySelector('#catalog-admin-feedback').hidden=false;
       root.querySelector('#catalog-admin-feedback').textContent='Publicación actualizada y sincronizada.';
     } catch(err) {
@@ -147,11 +147,52 @@ function openEditor(root,record) {
   document.body.append(dialog);
   dialog.showModal();
 }
+
+function renderCollections(root) {
+  const target=root.querySelector('#catalog-collections-list');
+  target.innerHTML=collections().length?collections().map(item=>{
+    const total=records.filter(record=>record.collectionId===item.id&&!record._archived).length;
+    return '<article class="catalog-collection-admin-item">'+(item.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="">':'<span class="catalog-collection-admin-placeholder">✦</span>')+'<div><strong>'+esc(item.nombre)+'</strong><small>'+total+' publicaciones asignadas</small></div><div class="catalog-collection-admin-actions"><button type="button" class="management-button secondary" data-collection-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button danger" data-collection-delete="'+esc(item.id)+'">Eliminar</button></div></article>';
+  }).join(''):'<p class="management-empty">Todavía no hay temporadas o colecciones creadas.</p>';
+}
+function openCollectionEditor(root,item=null) {
+  const dialog=document.createElement('dialog');dialog.className='management-form-dialog catalog-admin-dialog';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">TEMPORADAS Y COLECCIONES</p><h3>'+(item?'Editar colección':'Nueva colección')+'</h3><p>El icono se conserva con su transparencia original. Recomendado: PNG o SVG.</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Nombre de la colección<input name="nombre" maxlength="60" required placeholder="Ej. Navidad 2026"></label><label class="management-field">Icono transparente<input name="icono" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WebP o SVG · máximo 4 MB. Si no eliges otro archivo, se conserva el icono actual.</small></label><div class="catalog-collection-icon-preview">'+(item?.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="Vista previa del icono">':'<span>Vista previa del icono</span>')+'</div><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar colección</button></div></form>';
+  const form=dialog.querySelector('form');form.elements.nombre.value=item?.nombre||'';
+  form.elements.icono.addEventListener('change',()=>{const file=form.elements.icono.files?.[0];if(file){const url=URL.createObjectURL(file);dialog.querySelector('.catalog-collection-icon-preview').innerHTML='<img src="'+url+'" alt="Vista previa del icono">';}});
+  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const error=dialog.querySelector('.management-dialog-error');const submit=form.querySelector('[type="submit"]');submit.disabled=true;submit.textContent='Guardando…';
+    const id=item?.id||('coleccion_'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)));const previous=JSON.parse(JSON.stringify(collections()));
+    try {
+      const file=form.elements.icono.files?.[0];const iconUrl=file?await uploadCollectionIcon(file,id):(item?.iconUrl||'');
+      const next={id,nombre:form.elements.nombre.value.trim(),iconUrl,active:true};if(!next.nombre)throw new Error('Escribe un nombre para la colección.');
+      const list=collections();const index=list.findIndex(entry=>entry.id===id);if(index>=0)list[index]=next;else list.push(next);
+      const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó el guardado.');
+      if(item)await syncCollectionToPublicDocs(id,next);
+      dialog.close();renderCollections(root);renderList(root);root.querySelector('#catalog-admin-feedback').hidden=false;root.querySelector('#catalog-admin-feedback').textContent='Colección guardada y sincronizada.';
+    } catch(err) {appState.settings.catalogoColecciones=previous;error.textContent='No se pudo guardar: '+err.message;error.hidden=false;submit.disabled=false;submit.textContent='Guardar colección';}
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});document.body.append(dialog);dialog.showModal();
+}
+async function deleteCollection(root,id) {
+  const item=collectionFor(id);if(!item)return;if(!confirm('¿Eliminar la colección "'+item.nombre+'"? Las publicaciones no se borrarán; quedarán sin colección.'))return;
+  const previousCollections=JSON.parse(JSON.stringify(collections()));const previousOverrides=JSON.parse(JSON.stringify(overrides()));
+  try {
+    appState.settings.catalogoColecciones=collections().filter(entry=>entry.id!==id);
+    for(const record of records)if(record.collectionId===id){overrides()[record.id]={...(overrides()[record.id]||{}),collectionId:''};if(!record._archived)await updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:null});}
+    const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó el guardado.');
+    await loadRecords();renderCollections(root);renderList(root);root.querySelector('#catalog-admin-feedback').hidden=false;root.querySelector('#catalog-admin-feedback').textContent='Colección eliminada. Las publicaciones se conservaron.';
+  } catch(error) {appState.settings.catalogoColecciones=previousCollections;appState.settings.catalogoPublicaciones=previousOverrides;alert('No se pudo eliminar la colección: '+error.message);}
+}
+
 export async function renderCatalogManagement(root) {
-  root.innerHTML='<section class="management-module catalog-admin-module"><div class="management-heading"><div><p class="eyebrow">CATÁLOGO PÚBLICO</p><h2>Gestionar publicaciones</h2><p>Edita precios, descripciones, colores e imágenes. Retira publicaciones sin borrar tus productos ni trabajos.</p></div><a class="management-button secondary" href="'+import.meta.env.BASE_URL+'#catalogo" target="_blank" rel="noopener">↗ Ver catálogo público</a></div><div id="catalog-admin-feedback" class="management-message" role="status" hidden></div><section class="management-card catalog-admin-toolbar"><label class="management-field">Buscar<input id="catalog-admin-search" type="search" placeholder="Nombre, código o descripción"></label><label class="management-field">Estado<select id="catalog-admin-status"><option value="">Todas</option><option value="publicadas">Publicadas</option><option value="retiradas">Retiradas</option></select></label><strong id="catalog-admin-count"></strong></section><div id="catalog-admin-list" class="catalog-admin-list"><p class="management-empty">Cargando publicaciones…</p></div></section>';
+  root.innerHTML='<section class="management-module catalog-admin-module"><div class="management-heading"><div><p class="eyebrow">CATÁLOGO PÚBLICO</p><h2>Gestionar publicaciones</h2><p>Edita precios, descripciones, colores e imágenes. Retira publicaciones sin borrar tus productos ni trabajos.</p></div><a class="management-button secondary" href="'+import.meta.env.BASE_URL+'#catalogo" target="_blank" rel="noopener">↗ Ver catálogo público</a></div><div id="catalog-admin-feedback" class="management-message" role="status" hidden></div><section class="management-card catalog-collections-manager"><div class="catalog-collections-heading"><div><h3>Temporadas y colecciones</h3><p>Crea campañas como Navidad, Día de la Madre o colecciones especiales. El icono transparente se muestra sobre las publicaciones asignadas.</p></div><button type="button" class="management-button" id="catalog-new-collection">+ Nueva colección</button></div><div id="catalog-collections-list" class="catalog-collections-list"></div></section><section class="management-card catalog-admin-toolbar"><label class="management-field">Buscar<input id="catalog-admin-search" type="search" placeholder="Nombre, código o descripción"></label><label class="management-field">Estado<select id="catalog-admin-status"><option value="">Todas</option><option value="publicadas">Publicadas</option><option value="retiradas">Retiradas</option></select></label><strong id="catalog-admin-count"></strong></section><div id="catalog-admin-list" class="catalog-admin-list"><p class="management-empty">Cargando publicaciones…</p></div></section>';
   try { await loadRecords(); }
   catch(error) { root.querySelector('#catalog-admin-list').innerHTML='<p class="management-empty">No se pudo leer el catálogo público: '+esc(error.message)+'</p>'; return; }
-  renderList(root);
+  renderList(root);renderCollections(root);
+  root.querySelector('#catalog-new-collection').addEventListener('click',()=>openCollectionEditor(root));
+  root.querySelector('#catalog-collections-list').addEventListener('click',event=>{const edit=event.target.closest('[data-collection-edit]');const remove=event.target.closest('[data-collection-delete]');if(edit){const item=collectionFor(edit.dataset.collectionEdit);if(item)openCollectionEditor(root,item);}if(remove)deleteCollection(root,remove.dataset.collectionDelete);});
   root.querySelector('#catalog-admin-search').addEventListener('input',()=>renderList(root));
   root.querySelector('#catalog-admin-status').addEventListener('change',()=>renderList(root));
   root.querySelector('#catalog-admin-list').addEventListener('click',async event=>{
@@ -174,7 +215,7 @@ export async function renderCatalogManagement(root) {
       try {
         const saved=await saveAppState();
         if(!saved)throw new Error('Firestore no confirmó el cambio.');
-        await loadRecords();renderList(root);
+        await loadRecords();renderList(root);renderCollections(root);
         root.querySelector('#catalog-admin-feedback').hidden=false;
         root.querySelector('#catalog-admin-feedback').textContent=nextVisible?'Publicación activada.':'Publicación retirada. El registro original se mantiene.';
       } catch(error) {
