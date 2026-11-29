@@ -12,6 +12,7 @@ import {
   deletePurchase,
   applyJobMaterial,
   applyJobMaterials,
+  applyHistoricalCompletedJobMaterials,
   removeJobMaterial,
   applyProductionBatchMaterials,
   reverseProductionBatchMaterials,
@@ -254,4 +255,38 @@ test('revertir consumo de lote restaura material con movimiento compensatorio tr
   assert.equal(compensation[0].productionBatchReversalOf, 'batch-3');
   assert.equal(inventoryState.jobMovements.length, 2);
   assert.throws(() => reverseProductionBatchMaterials(batch, 'reversal-4'), /ya fue revertido/);
+});
+
+
+test('regulariza trabajos realizados históricos una sola vez y omite los ya descontados', () => {
+  loadInventorySnapshot({
+    materials: [{ id: 'petg', nombre: 'PETG negro', categoria: 'Filamento', unidad: 'g', stock: 1000, costoPromedio: 0.15 }],
+    jobMovements: [{ id: 'existing', jobId: 'done-1', materialId: 'petg', grams: 100, costoTotal: 15 }],
+  });
+  const jobs = [
+    { id: 'done-1', data: { nombre: 'Ya descontado', estadoTrabajo: 'realizado', materiales: [{ materialId: 'petg', gramos: 100 }] } },
+    { id: 'done-2', data: { nombre: 'Histórico', estadoTrabajo: 'realizado', materiales: [{ materialId: 'petg', gramos: 250 }] } },
+    { id: 'quote', data: { nombre: 'Cotización', estadoTrabajo: 'cotizacion', materiales: [{ materialId: 'petg', gramos: 300 }] } },
+  ];
+  const first = applyHistoricalCompletedJobMaterials(jobs);
+  assert.equal(first.jobsProcessed, 1);
+  assert.equal(first.movements.length, 1);
+  assert.equal(inventoryState.materials[0].stock, 750);
+  const second = applyHistoricalCompletedJobMaterials(jobs);
+  assert.equal(second.jobsProcessed, 0);
+  assert.equal(inventoryState.materials[0].stock, 750);
+});
+
+test('regularización histórica valida stock total antes de modificar materiales', () => {
+  loadInventorySnapshot({ materials: [
+    { id: 'pla', nombre: 'PLA', unidad: 'g', stock: 100, costoPromedio: 0.1 },
+    { id: 'petg', nombre: 'PETG', unidad: 'g', stock: 10, costoPromedio: 0.15 },
+  ] });
+  const jobs = [{ id: 'done', data: { estadoTrabajo: 'realizado', materiales: [
+    { materialId: 'pla', gramos: 50 }, { materialId: 'petg', gramos: 20 },
+  ] } }];
+  assert.throws(() => applyHistoricalCompletedJobMaterials(jobs), /No se modificó ningún stock/);
+  assert.equal(inventoryState.materials.find(item => item.id === 'pla').stock, 100);
+  assert.equal(inventoryState.materials.find(item => item.id === 'petg').stock, 10);
+  assert.equal(inventoryState.jobMovements.length, 0);
 });
