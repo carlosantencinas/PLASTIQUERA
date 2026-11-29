@@ -275,14 +275,15 @@ function filamentColorDescription(item) {
     ['naranja', '#f28c28', '🟠'], ['morado', '#8e55b8', '🟣'], ['rosa', '#e879a8', '🩷'],
     ['marrón', '#795548', '🟤'], ['cafe', '#795548', '🟤'], ['gris', '#8b929e', '⚙️'],
   ];
-  const fromName = named.find(([label]) => new RegExp('\\b' + label.replace('ñ','ñ') + '\\b','i').test(name));
-  if (fromName) return { label: fromName[0][0].toUpperCase() + fromName[0].slice(1), emoji: fromName[2], hex };
   if (hex) {
     const rgb = [1,3,5].map(index => parseInt(hex.slice(index,index+2),16));
     const nearest = named.map(entry => ({ entry, distance: Math.sqrt(entry[1].slice(1).match(/../g).map((v,i) => (parseInt(v,16)-rgb[i])**2).reduce((a,b)=>a+b,0)) })).sort((a,b)=>a.distance-b.distance)[0];
     if (nearest && nearest.distance < 105) return { label: nearest.entry[0][0].toUpperCase()+nearest.entry[0].slice(1), emoji: nearest.entry[2], hex };
+    return { label: hex, emoji: '🎨', hex };
   }
-  return { label: hex || 'Color no definido', emoji: '🎨', hex };
+  const fromName = named.find(([label]) => new RegExp('\\b' + label + '\\b','i').test(name));
+  if (fromName) return { label: fromName[0][0].toUpperCase() + fromName[0].slice(1), emoji: fromName[2], hex: '' };
+  return { label: 'Color no definido', emoji: '🎨', hex: '' };
 }
 
 function escapeText(value) {
@@ -474,7 +475,10 @@ export function renderJobsView(container) {
     const label = row.querySelector('[data-filament-color-label]');
     const storedColor = row.querySelector('[data-filament-color]');
     if (swatch) swatch.style.setProperty('--filament-color', hex || '#d5dbe5');
-    if (label) label.textContent = material ? (hex || 'Color no definido') : (storedColor?.value || 'Sin color asignado');
+    if (label) {
+      const description = material ? filamentColorDescription(material) : null;
+      label.textContent = material ? (description.hex ? description.label + ' · ' + description.hex : description.label) : (storedColor?.value || 'Sin color asignado');
+    }
     if (storedColor && material) storedColor.value = hex || material.nombre;
   }
 
