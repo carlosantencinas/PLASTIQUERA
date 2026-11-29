@@ -194,19 +194,22 @@ function openWeeklyOffer(root,record) {
     const previousOverrides=JSON.parse(JSON.stringify(overrides()));
     submit.disabled=true;submit.textContent='Activando…';
     try {
-      const batch=[];
       for(const item of records) {
         if(item._archived)continue;
-        const nextPromo=item.id===record.id?promo:null;
-        await updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:nextPromo});
-        if(item.id===record.id)overrides()[item.id]={...(overrides()[item.id]||{}),productoSemana:promo};
-        else if(overrides()[item.id]?.productoSemana)delete overrides()[item.id].productoSemana;
+        if(item.id===record.id) {
+          await updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:promo});
+          overrides()[item.id]={...(overrides()[item.id]||{}),productoSemana:promo};
+        } else if(item.productoSemana) {
+          await updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:null});
+          if(overrides()[item.id]?.productoSemana)delete overrides()[item.id].productoSemana;
+        }
       }
       const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó la promoción.');
       dialog.close();await loadRecords();renderList(root);renderCollections(root);
       showAdminFeedback(root,'«'+record.nombre+'» es ahora el producto de la semana con '+pct+' % de descuento, durante siete días.');
     } catch(err) {
       appState.settings.catalogoPublicaciones=previousOverrides;
+      await Promise.all(records.filter(item=>!item._archived).map(item=>updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:item.productoSemana||null}).catch(()=>null)));
       error.textContent='No se pudo activar la promoción: '+err.message;error.hidden=false;submit.disabled=false;submit.textContent='Activar por 7 días';
     }
   });
