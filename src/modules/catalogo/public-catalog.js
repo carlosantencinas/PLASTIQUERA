@@ -105,6 +105,7 @@ export function renderPublicCatalog(root) {
       <article class="public-catalog-card">
         <div class="public-catalog-image">
           ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(item.nombre)}" loading="lazy">` : '<div class="public-catalog-no-image">AM3D</div>'}
+          ${item.coleccionCatalogo?.id ? `<div class="public-catalog-collection-mark">${item.coleccionCatalogo.iconUrl ? `<img src="${escapeHtml(item.coleccionCatalogo.iconUrl)}" alt="">` : ''}<span>${escapeHtml(item.coleccionCatalogo.nombre||'Colección')}</span></div>` : ''}
           ${cover ? `<button type="button" class="public-catalog-zoom" data-zoom-id="${escapeHtml(item.id)}" aria-label="Ampliar galería de ${escapeHtml(item.nombre || 'producto')}" title="Ver fotografías">${photos.length>1?'<span>⌕</span><small>'+photos.length+'</small>':'⌕'}</button>` : ''}
         </div>
         <div class="public-catalog-card-body">
@@ -131,7 +132,12 @@ export function renderPublicCatalog(root) {
   search.addEventListener('input', render);
   onSnapshot(collection(db, 'catalogo_publico'), snapshot => {
     records = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
-      .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
+      .sort((a, b) => {
+        const aSeason=Boolean(a.coleccionCatalogo?.id),bSeason=Boolean(b.coleccionCatalogo?.id);
+        if(aSeason!==bSeason)return aSeason?-1:1;
+        const seasonOrder=String(a.coleccionCatalogo?.nombre||'').localeCompare(String(b.coleccionCatalogo?.nombre||''),'es');
+        return seasonOrder||String(a.nombre||'').localeCompare(String(b.nombre||''),'es');
+      });
     render();
   }, error => {
     console.error('Error de lectura Firestore en catalogo_publico:', {
