@@ -2,6 +2,7 @@ import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase.js';
 import { appState, saveAppState } from '../../services/app-store.js';
 import { auth } from '../../services/firebase.js';
+import { getSellablePieces } from '../../calculations/jobs.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const money = value => 'Bs ' + Number(value || 0).toLocaleString('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -59,6 +60,32 @@ function sourceName(id,record) {
   const product=appState.products.find(item=>'producto_'+String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_')===id);
   const job=appState.jobs.find(item=>'trabajo_'+String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_')===id);
   return product?.nombre||job?.data?.nombre||record.nombre||'Publicación';
+}
+
+// Costo unitario sin ganancia: usa costoTotal (antes de ganancia) y piezas vendibles.
+// Para un producto con varios trabajos, calcula el promedio ponderado por unidades.
+function catalogCostBasis(record) {
+  const jobId = appState.jobs.find(item=>'trabajo_'+String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_')===record.id)?.id;
+  const product = appState.products.find(item=>'producto_'+String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_')===record.id);
+  let sourceJobs = [];
+  if (jobId) {
+    sourceJobs = appState.jobs.filter(item=>item.id===jobId);
+  } else if (product) {
+    sourceJobs = appState.jobs.filter(job => {
+      const data = job?.data || {};
+      const linkedId = data.catalogoProductoId || data.productoId || data.productId || data.producto?.id;
+      return String(linkedId || '') === String(product.id);
+    });
+  }
+  const valid = sourceJobs.map(job => {
+    const quantity = getSellablePieces(job);
+    const totalCost = Number(job?.calc?.costoTotal);
+    return Number.isFinite(totalCost) && totalCost > 0 && quantity > 0
+      ? { totalCost, quantity } : null;
+  }).filter(Boolean);
+  const totalCost = valid.reduce((sum,row)=>sum+row.totalCost,0);
+  const totalPieces = valid.reduce((sum,row)=>sum+row.quantity,0);
+  return totalPieces > 0 ? { unitCost: totalCost / totalPieces, totalPieces, jobs: valid.length } : null;
 }
 async function loadRecords() {
   if(!db) throw new Error('Firebase no está configurado.');
@@ -180,17 +207,20 @@ function openCollectionAssignment(root,record) {
 }
 function openWeeklyOffer(root,record) {
   const current=record.productoSemana&&Date.parse(record.productoSemana.fin)>Date.now()?record.productoSemana:null;
+  const costBasis=catalogCostBasis(record);
   const dialog=document.createElement('dialog');dialog.className='management-form-dialog catalog-admin-dialog';
-  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">PROMOCIÓN DESTACADA</p><h3>Producto de la semana</h3><p>'+esc(record.nombre||'Publicación')+'</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><div class="catalog-weekly-base-price">Precio actual: <strong>'+money(record.precioVenta)+'</strong></div><label class="management-field">Descuento (%)<input name="discount" type="number" min="1" max="90" step="1" required placeholder="Ej. 15"><small>El precio de oferta se calculará automáticamente. La promoción dura siete días exactos desde que guardas.</small></label><div class="catalog-weekly-price-preview" aria-live="polite"></div><p class="catalog-weekly-single-note">Solo puede haber un producto de la semana activo a la vez. Al activar otro, la oferta anterior termina.</p><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Activar por 7 días</button></div></form>';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">PROMOCIÓN DESTACADA</p><h3>Producto de la semana</h3><p>'+esc(record.nombre||'Publicación')+'</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><div class="catalog-weekly-base-price">Costo unitario sin ganancia: <strong>'+(costBasis?money(costBasis.unitCost):'No disponible')+'</strong>'+(costBasis?'<small>Promedio ponderado de '+costBasis.totalPieces+' piezas en '+costBasis.jobs+' trabajo(s) con costo registrado.</small>':'<small>No hay trabajos vinculados con costo de producción registrado. No se puede calcular una oferta fiable.</small>')+'</div><label class="management-field">Descuento (%)<input name="discount" type="number" min="1" max="90" step="1" required placeholder="Ej. 15" '+(costBasis?'':'disabled')+'><small>El descuento se aplica sobre el costo unitario, sin sumar ganancia. La promoción dura siete días exactos desde que guardas.</small></label><div class="catalog-weekly-price-preview" aria-live="polite"></div><p class="catalog-weekly-single-note">Solo puede haber un producto de la semana activo a la vez. Al activar otro, la oferta anterior termina. El precio normal de catálogo no se modifica.</p><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button" '+(costBasis?'':'disabled')+'>Activar por 7 días</button></div></form>';
   const form=dialog.querySelector('form');form.elements.discount.value=current?.descuentoPorcentaje||'';
   const preview=dialog.querySelector('.catalog-weekly-price-preview');
-  const updatePreview=()=>{const pct=Number(form.elements.discount.value);if(pct>=1&&pct<=90){const offer=Math.round(Number(record.precioVenta||0)*(1-pct/100)*100)/100;preview.innerHTML='<span>Precio con descuento</span><strong>'+money(offer)+'</strong><small>Ahorras '+money(Number(record.precioVenta||0)-offer)+'</small>';}else preview.textContent='Introduce un descuento entre 1 % y 90 %.';};
+  const updatePreview=()=>{const pct=Number(form.elements.discount.value);if(costBasis&&pct>=1&&pct<=90){const offer=Math.round(costBasis.unitCost*(1-pct/100)*100)/100;preview.innerHTML='<span>Precio de oferta sobre costo</span><strong>'+money(offer)+'</strong><small>Costo sin ganancia: '+money(costBasis.unitCost)+' · Reducción: '+money(costBasis.unitCost-offer)+'</small>';}else preview.textContent=costBasis?'Introduce un descuento entre 1 % y 90 %.':'No se puede calcular el descuento sin un costo registrado.';};
   form.elements.discount.addEventListener('input',updatePreview);updatePreview();
   dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
   form.addEventListener('submit',async event=>{
     event.preventDefault();const error=dialog.querySelector('.management-dialog-error');const submit=form.querySelector('[type="submit"]');const pct=Number(form.elements.discount.value);
+    if(!costBasis){error.textContent='No se encontró un costo total válido en los trabajos vinculados.';error.hidden=false;return;}
     if(!Number.isInteger(pct)||pct<1||pct>90){error.textContent='El descuento debe ser un número entero entre 1 % y 90 %.';error.hidden=false;return;}
-    const now=Date.now();const promo={descuentoPorcentaje:pct,precioAnterior:Number(record.precioVenta||0),precioOferta:Math.round(Number(record.precioVenta||0)*(1-pct/100)*100)/100,inicio:new Date(now).toISOString(),fin:new Date(now+7*24*60*60*1000).toISOString()};
+    const now=Date.now();const cost=Math.round(costBasis.unitCost*100)/100;const offer=Math.round(cost*(1-pct/100)*100)/100;
+    const promo={descuentoPorcentaje:pct,costoBase:cost,precioAnterior:cost,precioOferta:offer,piezasBase:costBasis.totalPieces,inicio:new Date(now).toISOString(),fin:new Date(now+7*24*60*60*1000).toISOString()};
     const previousOverrides=JSON.parse(JSON.stringify(overrides()));
     submit.disabled=true;submit.textContent='Activando…';
     try {
@@ -206,7 +236,7 @@ function openWeeklyOffer(root,record) {
       }
       const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó la promoción.');
       dialog.close();await loadRecords();renderList(root);renderCollections(root);
-      showAdminFeedback(root,'«'+record.nombre+'» es ahora el producto de la semana con '+pct+' % de descuento, durante siete días.');
+      showAdminFeedback(root,'«'+record.nombre+'» es ahora el producto de la semana con '+pct+' % sobre el costo sin ganancia, durante siete días.');
     } catch(err) {
       appState.settings.catalogoPublicaciones=previousOverrides;
       await Promise.all(records.filter(item=>!item._archived).map(item=>updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:item.productoSemana||null}).catch(()=>null)));
