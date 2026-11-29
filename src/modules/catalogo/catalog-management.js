@@ -34,7 +34,19 @@ async function uploadCollectionIcon(file,id) {
   if(!response.ok||!result.secure_url) throw new Error(result?.error?.message||'Cloudinary no pudo guardar el icono.');
   return result.secure_url;
 }
-function collectionMetadata(id) { const item=collectionFor(id);return item?{id:item.id,nombre:item.nombre,iconUrl:item.iconUrl||''}:null; }
+function collectionMetadata(id) { const item=collectionFor(id);return item?{id:item.id,nombre:item.nombre,iconUrl:item.iconUrl||'',overlayUrl:item.overlayUrl||''}:null; }
+async function uploadCollectionZoomLogo(file,id) {
+  if(!file) return '';
+  if(!auth?.currentUser) throw new Error('Debes iniciar sesión para subir el logo.');
+  if(!['image/png','image/webp','image/svg+xml'].includes(file.type)) throw new Error('Usa un logo PNG, WebP o SVG con transparencia.');
+  if(file.size>4*1024*1024) throw new Error('El logo debe pesar como máximo 4 MB.');
+  const data=new FormData();data.append('file',file);data.append('upload_preset',CLOUDINARY_UPLOAD_PRESET);
+  data.append('public_id','coleccion-logo-zoom-'+String(id||'nueva').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+Date.now());
+  const response=await fetch('https://api.cloudinary.com/v1_1/'+CLOUDINARY_CLOUD_NAME+'/image/upload',{method:'POST',body:data});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.secure_url) throw new Error(result?.error?.message||'Cloudinary no pudo guardar el logo.');
+  return result.secure_url;
+}
 async function syncCollectionToPublicDocs(id,metadata) {
   const affected=records.filter(record=>(overrides()[record.id]?.collectionId||record.coleccionCatalogo?.id||'')===id&&!record._archived);
   await Promise.all(affected.map(record=>updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:metadata})));
@@ -254,21 +266,24 @@ function renderCollections(root) {
   const target=root.querySelector('#catalog-collections-list');
   target.innerHTML=collections().length?collections().map(item=>{
     const total=records.filter(record=>record.collectionId===item.id&&!record._archived).length;
-    return '<article class="catalog-collection-admin-item">'+(item.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="">':'<span class="catalog-collection-admin-placeholder">✦</span>')+'<div><strong>'+esc(item.nombre)+'</strong><small>'+total+' publicaciones asignadas</small></div><div class="catalog-collection-admin-actions"><button type="button" class="management-button secondary" data-collection-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button danger" data-collection-delete="'+esc(item.id)+'">Eliminar</button></div></article>';
+    return '<article class="catalog-collection-admin-item">'+(item.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="">':'<span class="catalog-collection-admin-placeholder">✦</span>')+'<div><strong>'+esc(item.nombre)+'</strong><small>'+total+' publicaciones asignadas'+(item.overlayUrl?' · Logo de zoom configurado':' · Sin logo de zoom')+'</small></div><div class="catalog-collection-admin-actions"><button type="button" class="management-button secondary" data-collection-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button danger" data-collection-delete="'+esc(item.id)+'">Eliminar</button></div></article>';
   }).join(''):'<p class="management-empty">Todavía no hay temporadas o colecciones creadas.</p>';
 }
 function openCollectionEditor(root,item=null) {
   const dialog=document.createElement('dialog');dialog.className='management-form-dialog catalog-admin-dialog';
-  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">TEMPORADAS Y COLECCIONES</p><h3>'+(item?'Editar colección':'Nueva colección')+'</h3><p>El icono se conserva con su transparencia original. Recomendado: PNG o SVG.</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Nombre de la colección<input name="nombre" maxlength="60" required placeholder="Ej. Navidad 2026"></label><label class="management-field">Icono transparente<input name="icono" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WebP o SVG · máximo 4 MB. Si no eliges otro archivo, se conserva el icono actual.</small></label><div class="catalog-collection-icon-preview">'+(item?.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="Vista previa del icono">':'<span>Vista previa del icono</span>')+'</div><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar colección</button></div></form>';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">TEMPORADAS Y COLECCIONES</p><h3>'+(item?'Editar colección':'Nueva colección')+'</h3><p>El icono identifica la colección. El logo adicional aparece sobre las fotos solo al ampliarlas.</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Nombre de la colección<input name="nombre" maxlength="60" required placeholder="Ej. Navidad 2026"></label><label class="management-field">Icono de colección<input name="icono" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WebP o SVG · máximo 4 MB. Si no eliges otro archivo, se conserva el icono actual.</small></label><div class="catalog-collection-icon-preview">'+(item?.iconUrl?'<img src="'+esc(item.iconUrl)+'" alt="Vista previa del icono">':'<span>Vista previa del icono</span>')+'</div><label class="management-field">Logo transparente para el zoom<input name="logoZoom" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WebP o SVG con transparencia · máximo 4 MB. Solo aparecerá en la vista ampliada.</small></label><div class="catalog-collection-zoom-logo-preview">'+(item?.overlayUrl?'<img src="'+esc(item.overlayUrl)+'" alt="Vista previa del logo">':'<span>Vista previa del logo para zoom</span>')+'</div><label class="catalog-collection-remove-logo"><input name="removeLogoZoom" type="checkbox"> Quitar el logo de zoom actual</label><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar colección</button></div></form>';
   const form=dialog.querySelector('form');form.elements.nombre.value=item?.nombre||'';
   form.elements.icono.addEventListener('change',()=>{const file=form.elements.icono.files?.[0];if(file){const url=URL.createObjectURL(file);dialog.querySelector('.catalog-collection-icon-preview').innerHTML='<img src="'+url+'" alt="Vista previa del icono">';}});
+  form.elements.logoZoom.addEventListener('change',()=>{const file=form.elements.logoZoom.files?.[0];if(file){form.elements.removeLogoZoom.checked=false;const url=URL.createObjectURL(file);dialog.querySelector('.catalog-collection-zoom-logo-preview').innerHTML='<img src="'+url+'" alt="Vista previa del logo">';}});
+  form.elements.removeLogoZoom.addEventListener('change',()=>{if(form.elements.removeLogoZoom.checked){form.elements.logoZoom.value='';dialog.querySelector('.catalog-collection-zoom-logo-preview').innerHTML='<span>El logo se quitará al guardar</span>';}});
   dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
   form.addEventListener('submit',async event=>{
     event.preventDefault();const error=dialog.querySelector('.management-dialog-error');const submit=form.querySelector('[type="submit"]');submit.disabled=true;submit.textContent='Guardando…';
     const id=item?.id||('coleccion_'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)));const previous=JSON.parse(JSON.stringify(collections()));
     try {
       const file=form.elements.icono.files?.[0];const iconUrl=file?await uploadCollectionIcon(file,id):(item?.iconUrl||'');
-      const next={id,nombre:form.elements.nombre.value.trim(),iconUrl,active:true};if(!next.nombre)throw new Error('Escribe un nombre para la colección.');
+      const logoFile=form.elements.logoZoom.files?.[0];const overlayUrl=form.elements.removeLogoZoom.checked?'':(logoFile?await uploadCollectionZoomLogo(logoFile,id):(item?.overlayUrl||''));
+      const next={id,nombre:form.elements.nombre.value.trim(),iconUrl,overlayUrl,active:true};if(!next.nombre)throw new Error('Escribe un nombre para la colección.');
       const list=collections();const index=list.findIndex(entry=>entry.id===id);if(index>=0)list[index]=next;else list.push(next);
       const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó el guardado.');
       if(item)await syncCollectionToPublicDocs(id,next);

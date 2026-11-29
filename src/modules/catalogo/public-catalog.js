@@ -77,7 +77,7 @@ export function renderPublicCatalog(root) {
       const displayPrice = promoActive ? promo.precioOferta : item.precioVenta;
       return `
       <figure class="public-catalog-lightbox-item" data-product-name="${escapeHtml(item.nombre || 'Trabajo')}" data-product-price="${escapeHtml(money(displayPrice))}">
-        ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>` : ''}
+        ${collection?.id ? `<div class="public-catalog-lightbox-collection-mark">${collection.iconUrl ? `<img src="${escapeHtml(collection.iconUrl)}" alt="">` : ''}<span>${escapeHtml(collection.nombre || 'Colección')}</span></div>${collection.overlayUrl ? `<img class="public-catalog-lightbox-collection-logo" src="${escapeHtml(collection.overlayUrl)}" alt="" aria-hidden="true">` : ''}` : ''}
         ${promoActive ? `<div class="public-catalog-lightbox-weekly-badge"><span>★ PRODUCTO DE LA SEMANA</span><strong>-${escapeHtml(promo.descuentoPorcentaje)}%</strong></div>` : ''}
         ${item.imagenUrl ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre || 'Producto')}" loading="lazy">` : '<div class="public-catalog-lightbox-no-image">Imagen no disponible</div>'}
       </figure>`;

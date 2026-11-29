@@ -1880,3 +1880,43 @@ body { background: #f5f5f2; }
  .public-catalog-lightbox-weekly-badge span{font-size:8px}
  .public-catalog-lightbox-weekly-badge strong{font-size:19px}
 }
+
+
+/* Logo transparente propio de cada colección: solo se muestra en la vista ampliada */
+.public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
+  position:absolute;
+  z-index:3;
+  top:50%;
+  left:50%;
+  width:min(58%,520px);
+  height:min(48%,520px);
+  object-fit:contain;
+  object-position:center;
+  transform:translate(-50%,-50%);
+  opacity:.96;
+  pointer-events:none;
+  user-select:none;
+}
+@media(max-width:600px){
+  .public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
+    width:min(68%,360px);
+    height:min(42%,360px);
+  }
+}
+.catalog-collection-zoom-logo-preview{
+  display:grid;
+  place-items:center;
+  min-height:110px;
+  padding:14px;
+  border:1px dashed var(--line);
+  border-radius:9px;
+  background-color:#f4f6fa;
+  background-image:linear-gradient(45deg,#e3e7ef 25%,transparent 25%),linear-gradient(-45deg,#e3e7ef 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e3e7ef 75%),linear-gradient(-45deg,transparent 75%,#e3e7ef 75%);
+  background-size:18px 18px;
+  background-position:0 0,0 9px,9px -9px,-9px 0;
+  color:#64748b;
+  font-size:11px;
+  text-align:center;
+}
+.catalog-collection-zoom-logo-preview img{max-width:100%;max-height:180px;object-fit:contain}
+.catalog-collection-remove-logo{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#aab8ca;font-size:11px}
