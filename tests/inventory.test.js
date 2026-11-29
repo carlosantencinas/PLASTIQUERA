@@ -52,6 +52,44 @@ test('una compra consumible crea o actualiza inventario', () => {
   assert.equal(inventoryState.purchases.length, 2);
 });
 
+test('separa el stock de filamentos con el mismo nombre pero distinto color', () => {
+  loadInventorySnapshot();
+  recordPurchase({
+    category: 'Filamento', name: 'PETG 1.75 mm', quantity: 1, unit: 'kg',
+    totalPrice: 120, colorHex: '#000000', date: Date.now(),
+  });
+  recordPurchase({
+    category: 'Filamento', name: 'PETG 1.75 mm', quantity: 1, unit: 'kg',
+    totalPrice: 125, colorHex: '#ffffff', date: Date.now(),
+  });
+  recordPurchase({
+    category: 'Filamento', name: 'PETG 1.75 mm', quantity: 250, unit: 'g',
+    totalPrice: 35, colorHex: '#000000', date: Date.now(),
+  });
+
+  assert.equal(inventoryState.materials.length, 2);
+  assert.equal(inventoryState.materials.find(item => item.colorHex === '#000000').stock, 1250);
+  assert.equal(inventoryState.materials.find(item => item.colorHex === '#ffffff').stock, 1000);
+  assert.equal(inventoryState.purchases.length, 3);
+});
+
+test('mantiene separados los filamentos históricos sin color de las nuevas variantes por color', () => {
+  loadInventorySnapshot({
+    materials: [{
+      id: 'petg-legacy', nombre: 'PETG 1.75 mm', categoria: 'Filamento',
+      unidad: 'g', stock: 420, costoPromedio: 0.12,
+    }],
+  });
+  recordPurchase({
+    category: 'Filamento', name: 'PETG 1.75 mm', quantity: 1, unit: 'kg',
+    totalPrice: 120, colorHex: '#ffffff', date: Date.now(),
+  });
+
+  assert.equal(inventoryState.materials.length, 2);
+  assert.equal(inventoryState.materials.find(item => item.id === 'petg-legacy').stock, 420);
+  assert.equal(inventoryState.materials.find(item => item.colorHex === '#ffffff').stock, 1000);
+});
+
 test('los equipos se registran en compras sin incrementar materiales', () => {
   loadInventorySnapshot();
   recordPurchase({
