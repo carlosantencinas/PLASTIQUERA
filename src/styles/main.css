@@ -1898,7 +1898,7 @@ body { background: #f5f5f2; }
   user-select:none;
 }
 @media(max-width:600px){
-  .public-catalog-lightbox-collection-logo{
+  .public-catalog-lightbox-item img.public-catalog-lightbox-collection-logo{
     width:min(68%,360px);
     height:min(42%,360px);
   }
