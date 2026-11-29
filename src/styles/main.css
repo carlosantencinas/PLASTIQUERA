@@ -1831,3 +1831,33 @@ body { background: #f5f5f2; }
  .public-catalog-collection-mark img{width:30px;height:30px;flex-basis:30px}
  .public-catalog-collection-mark span{font-size:10px}
 }
+
+
+/* AM3D · acciones rápidas de colección y producto semanal */
+.catalog-admin-actions{display:flex;flex-wrap:wrap;gap:6px}
+.catalog-admin-actions .management-button{font-size:10px;min-height:30px;padding:6px 9px}
+.catalog-weekly-admin-tag,.catalog-weekly-admin-expired{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin:4px 0;padding:5px 8px;border-radius:7px;background:#fff0e8;color:#c13b18;font-size:9px;font-weight:900}
+.catalog-weekly-admin-expired{background:#eef1f5;color:#64748b}
+.catalog-weekly-base-price{padding:10px 12px;border-radius:9px;background:#f4f6f9;color:#475569;font-size:12px}
+.catalog-weekly-base-price strong{color:#172033}
+.catalog-weekly-price-preview{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 12px;padding:12px;border:1px solid #f1c6b8;border-radius:10px;background:#fff6f2}
+.catalog-weekly-price-preview span{color:#8d3d2b;font-size:11px;font-weight:750}
+.catalog-weekly-price-preview strong{grid-column:2;grid-row:1/3;color:#c52e16;font-size:20px}
+.catalog-weekly-price-preview small{color:#64748b;font-size:10px}
+.catalog-weekly-single-note{margin:0;padding:9px 10px;border-left:3px solid #e7a23a;background:#fff9ec;color:#79531b;font-size:10px;line-height:1.45}
+.public-catalog-card.is-weekly-product{border:2px solid #ed8b32;box-shadow:0 8px 24px rgba(202,91,24,.15)}
+.public-catalog-weekly-badge{position:absolute;z-index:3;right:10px;top:10px;display:grid;justify-items:center;gap:3px;max-width:calc(100% - 20px);padding:8px 11px;border:1px solid rgba(255,255,255,.75);border-radius:11px;background:linear-gradient(135deg,#c51f25,#ef7c25);box-shadow:0 4px 15px rgba(116,26,22,.28);color:#fff;text-align:center;pointer-events:none}
+.public-catalog-weekly-badge span{font-size:9px;font-weight:950;letter-spacing:.045em}
+.public-catalog-weekly-badge strong{font-size:21px;line-height:1}
+.public-catalog-weekly-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px;margin:6px 0}
+.public-catalog-old-price{color:#8a929f;font-size:13px;text-decoration:line-through}
+.public-catalog-sale-price{color:#c51f25;font-size:23px}
+.public-catalog-weekly-price small{flex-basis:100%;color:#a34d27;font-size:10px;font-weight:750}
+@media(max-width:600px){
+ .catalog-admin-actions{gap:5px}
+ .catalog-admin-actions .management-button{flex:1 1 auto;font-size:9px;padding:5px 7px}
+ .public-catalog-weekly-badge{right:7px;top:7px;padding:6px 8px;border-radius:9px}
+ .public-catalog-weekly-badge span{font-size:8px}
+ .public-catalog-weekly-badge strong{font-size:18px}
+ .public-catalog-sale-price{font-size:21px}
+}
