@@ -58,7 +58,7 @@ function readForm(form) {
     gramos: number(row.querySelector('[data-filament-grams]')?.value),
     color: String(row.querySelector('[data-filament-color]')?.value || '').trim(),
     precioGramo: number(row.querySelector('[data-filament-price]')?.value),
-    costoReferenciaGramo: Number(getMaterialById(row.querySelector('[data-filament-material]')?.value)?.costoPromedio || 0),
+    costoReferenciaGramo: Number(row.querySelector('[data-filament-reference]')?.value || 0),
     extruder: row.dataset.extruder || '',
     source: row.dataset.source || 'manual',
   })).filter(row => row.gramos > 0);
@@ -429,7 +429,7 @@ export function renderJobsView(container) {
       <label class="job-field"><span>Material / bobina</span><select data-filament-material>${options.join('')}</select></label>
       <div class="job-field filament-color-display"><span>Color del inventario</span><div class="filament-color-value"><i data-filament-swatch style="--filament-color:${color || '#d5dbe5'}"></i><b data-filament-color-label>${escapeText(material?.nombre ? (color || 'Color no definido') : (row.color || 'Selecciona una bobina'))}</b></div><input data-filament-color type="hidden" value="${escapeText(row.color || '')}"></div>
       <label class="job-field"><span>Consumo (g)</span><input data-filament-grams type="number" min="0" step="0.01" value="${Number(row.gramos || 0) || ''}" placeholder="35"></label>
-      <label class="job-field"><span>Precio aplicado (Bs/g)</span><input data-filament-price type="number" min="0" step="0.0001" value="${Number(row.precioGramo ?? material?.costoPromedio ?? (number(form.elements.precioKg?.value || 95) / 1000)).toFixed(4)}" required><small>Referencia de compra: Bs ${Number(row.costoReferenciaGramo ?? material?.costoPromedio ?? 0).toFixed(4)}/g</small></label>
+      <label class="job-field"><span>Precio aplicado (Bs/g)</span><input data-filament-price type="number" min="0" step="0.0001" value="${Number(row.precioGramo ?? material?.costoPromedio ?? (number(form.elements.precioKg?.value || 95) / 1000)).toFixed(4)}" required><small>Referencia de compra: Bs ${Number(row.costoReferenciaGramo ?? material?.costoPromedio ?? 0).toFixed(4)}/g</small><input data-filament-reference type="hidden" value="${Number(row.costoReferenciaGramo ?? material?.costoPromedio ?? 0)}"></label>
       <button type="button" class="job-action danger" data-remove-filament title="Quitar filamento">Quitar</button>
       <small>${row.extruder ? `Extrusor ${escapeText(row.extruder)} · Importado del slicer` : 'Consumo previsto / confirmado'}</small>
     </div>`;
@@ -451,7 +451,9 @@ export function renderJobsView(container) {
     const materialId = row.querySelector('[data-filament-material]')?.value || 'manual';
     const material = materialId !== 'manual' ? getMaterialById(materialId) : null;
     const price = row.querySelector('[data-filament-price]');
+    const reference = row.querySelector('[data-filament-reference]');
     if (price) price.value = Number(material?.costoPromedio ?? (number(form.elements.precioKg?.value || 95) / 1000)).toFixed(4);
+    if (reference) reference.value = Number(material?.costoPromedio || 0);
   }
 
   function setFilamentRows(rows = [{}]) {
