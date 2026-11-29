@@ -57,15 +57,13 @@ function readForm(form) {
     materialId: String(row.querySelector('[data-filament-material]')?.value || 'manual'),
     gramos: number(row.querySelector('[data-filament-grams]')?.value),
     color: String(row.querySelector('[data-filament-color]')?.value || '').trim(),
+    precioGramo: number(row.querySelector('[data-filament-price]')?.value),
+    costoReferenciaGramo: Number(getMaterialById(row.querySelector('[data-filament-material]')?.value)?.costoPromedio || 0),
     extruder: row.dataset.extruder || '',
     source: row.dataset.source || 'manual',
   })).filter(row => row.gramos > 0);
   const gramosTotal = materiales.reduce((sum, row) => sum + row.gramos, 0);
-  const costoMaterialTotal = materiales.reduce((sum, row) => {
-    const material = getMaterialById(row.materialId);
-    const pricePerKg = material ? material.costoPromedio * 1000 : number(fd.get('precioKg'));
-    return sum + row.gramos * pricePerKg / 1000;
-  }, 0);
+  const costoMaterialTotal = materiales.reduce((sum, row) => sum + row.gramos * row.precioGramo, 0);
   const precioKg = gramosTotal > 0 ? costoMaterialTotal * 1000 / gramosTotal : number(fd.get('precioKg'));
   const materialId = materiales.find(row => row.materialId !== 'manual')?.materialId || 'manual';
   const selectedNames = [...new Set(materiales.map(row => getMaterialById(row.materialId)?.nombre).filter(Boolean))];
@@ -431,6 +429,7 @@ export function renderJobsView(container) {
       <label class="job-field"><span>Material / bobina</span><select data-filament-material>${options.join('')}</select></label>
       <div class="job-field filament-color-display"><span>Color del inventario</span><div class="filament-color-value"><i data-filament-swatch style="--filament-color:${color || '#d5dbe5'}"></i><b data-filament-color-label>${escapeText(material?.nombre ? (color || 'Color no definido') : (row.color || 'Selecciona una bobina'))}</b></div><input data-filament-color type="hidden" value="${escapeText(row.color || '')}"></div>
       <label class="job-field"><span>Consumo (g)</span><input data-filament-grams type="number" min="0" step="0.01" value="${Number(row.gramos || 0) || ''}" placeholder="35"></label>
+      <label class="job-field"><span>Precio aplicado (Bs/g)</span><input data-filament-price type="number" min="0" step="0.0001" value="${Number(row.precioGramo ?? material?.costoPromedio ?? (number(form.elements.precioKg?.value || 95) / 1000)).toFixed(4)}" required><small>Referencia de compra: Bs ${Number(row.costoReferenciaGramo ?? material?.costoPromedio ?? 0).toFixed(4)}/g</small></label>
       <button type="button" class="job-action danger" data-remove-filament title="Quitar filamento">Quitar</button>
       <small>${row.extruder ? `Extrusor ${escapeText(row.extruder)} · Importado del slicer` : 'Consumo previsto / confirmado'}</small>
     </div>`;
@@ -446,6 +445,13 @@ export function renderJobsView(container) {
     if (swatch) swatch.style.setProperty('--filament-color', hex || '#d5dbe5');
     if (label) label.textContent = material ? (hex || 'Color no definido') : (storedColor?.value || 'Sin color asignado');
     if (storedColor && material) storedColor.value = hex || material.nombre;
+  }
+
+  function syncFilamentPrice(row) {
+    const materialId = row.querySelector('[data-filament-material]')?.value || 'manual';
+    const material = materialId !== 'manual' ? getMaterialById(materialId) : null;
+    const price = row.querySelector('[data-filament-price]');
+    if (price) price.value = Number(material?.costoPromedio ?? (number(form.elements.precioKg?.value || 95) / 1000)).toFixed(4);
   }
 
   function setFilamentRows(rows = [{}]) {
@@ -471,8 +477,8 @@ export function renderJobsView(container) {
     const linked = rows.filter(row => row.querySelector('[data-filament-material]').value !== 'manual').length;
     materialPrice.readOnly = linked > 0 && linked === rows.length;
     materialHelp.textContent = linked
-      ? 'Cada filamento seleccionado usa su costo promedio. Al confirmar el trabajo como realizado se descontará cada consumo del stock correspondiente.'
-      : 'Los filamentos en costo manual no descuentan inventario. Vincula cada color a una bobina para controlar sus existencias.';
+      ? 'Cada filamento tiene un Bs/g editable. La referencia es el costo promedio de compra; si no lo cambias, se aplica ese valor. El precio guardado no cambia aunque compres después a otro costo.'
+      : 'Define el Bs/g para cada filamento manual. Los materiales manuales no descuentan inventario.';
   }
 
   function values() {
@@ -544,14 +550,18 @@ export function renderJobsView(container) {
   form.addEventListener('paste', event => { const imageItem = [...(event.clipboardData?.items || [])].find(item => item.type.startsWith('image/')); if (!imageItem) return; const file = imageItem.getAsFile(); if (file) { event.preventDefault(); showReference(file); } });
   form.addEventListener('input', refresh);
   filamentRoot.addEventListener('change', event => {
-    if (event.target.matches('[data-filament-material]')) syncFilamentColor(event.target.closest('[data-filament-row]'));
+    if (event.target.matches('[data-filament-material]')) {
+      const row = event.target.closest('[data-filament-row]');
+      syncFilamentColor(row);
+      syncFilamentPrice(row);
+    }
     refresh();
   });
   filamentRoot.addEventListener('click', event => {
     if (event.target.closest('[data-remove-filament]')) { event.target.closest('[data-filament-row]')?.remove(); refresh(); }
   });
   container.querySelector('#addFilamentRow').addEventListener('click', () => {
-    const rows = [...filamentRoot.querySelectorAll('[data-filament-row]')].map(row => ({ materialId: row.querySelector('[data-filament-material]').value, gramos: row.querySelector('[data-filament-grams]').value, color: row.querySelector('[data-filament-color]').value }));
+    const rows = [...filamentRoot.querySelectorAll('[data-filament-row]')].map(row => ({ materialId: row.querySelector('[data-filament-material]').value, gramos: row.querySelector('[data-filament-grams]').value, color: row.querySelector('[data-filament-color]').value, precioGramo: row.querySelector('[data-filament-price]').value }));
     rows.push({}); setFilamentRows(rows); refresh();
   });
   container.querySelector('#slicerGcodeFile').addEventListener('change', async event => {
@@ -559,7 +569,7 @@ export function renderJobsView(container) {
     try {
       const parsed = parseSlicerGcode(await file.text());
       if (!parsed.length) throw new Error('No encontré gramos por filamento en los metadatos del G-code. Exporta el G-code desde la vista previa de Anycubic Slicer después de laminar.');
-      const existing = [...filamentRoot.querySelectorAll('[data-filament-row]')].map(row => ({ materialId: row.querySelector('[data-filament-material]').value, gramos: row.querySelector('[data-filament-grams]').value, color: row.querySelector('[data-filament-color]').value })).filter(row => Number(row.gramos) > 0);
+      const existing = [...filamentRoot.querySelectorAll('[data-filament-row]')].map(row => ({ materialId: row.querySelector('[data-filament-material]').value, gramos: row.querySelector('[data-filament-grams]').value, color: row.querySelector('[data-filament-color]').value, precioGramo: row.querySelector('[data-filament-price]').value })).filter(row => Number(row.gramos) > 0);
       setFilamentRows([...existing, ...parsed]); refresh();
       window.alert(`Se importaron ${parsed.length} extrusor(es) con consumo estimado. Asigna cada uno a su bobina del inventario antes de guardar.`);
     } catch (error) { window.alert(error.message); }
@@ -686,8 +696,8 @@ export function renderJobsView(container) {
       form.elements.nombre.value = String(source.data.nombre || '') + ' (copia)';
       form.elements.estadoTrabajo.value = 'cotizacion';
       const sourceMaterials = Array.isArray(source.data.materiales) && source.data.materiales.length
-        ? source.data.materiales.map(item => ({ ...item }))
-        : [{ materialId: source.data.materialId || 'manual', gramos: source.data.gramos || 0, color: source.data.materialNombre || '' }];
+        ? source.data.materiales.map(item => ({ ...item, precioGramo: item.precioGramo ?? (Number(source.data.precioKg || 0) / 1000) }))
+        : [{ materialId: source.data.materialId || 'manual', gramos: source.data.gramos || 0, color: source.data.materialNombre || '', precioGramo: Number(source.data.precioKg || 0) / 1000 }];
       setFilamentRows(sourceMaterials);
       container.querySelector('#jobFormTitle').textContent = 'Nueva cotización basada en trabajo realizado';
       container.querySelector('#jobSaveButton').textContent = 'Guardar nueva cotización';
@@ -707,7 +717,9 @@ export function renderJobsView(container) {
           form.elements[key].value = key === 'fecha' ? dateInput(value) : value;
         }
       });
-      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length ? job.data.materiales : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos, color: '' }]);
+      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
+        ? job.data.materiales.map(item => ({ ...item, precioGramo: item.precioGramo ?? (Number(job.data.precioKg || 0) / 1000) }))
+        : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos, color: '', precioGramo: Number(job.data.precioKg || 0) / 1000 }]);
       container.querySelector('#jobFormTitle').textContent = 'Editar trabajo';
       container.querySelector('#jobSaveButton').textContent = 'Guardar cambios';
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
