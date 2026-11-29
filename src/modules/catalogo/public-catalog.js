@@ -113,7 +113,7 @@ export function renderPublicCatalog(root) {
       const promo=item.productoSemana;
       const promoActive=Boolean(promo&&Date.parse(promo.fin)>Date.now());
       const promoEnd=promoActive?new Date(promo.fin).toLocaleDateString('es-BO',{day:'2-digit',month:'2-digit'}):'';
-      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-cost-reference">Costo sin ganancia: ${money(promo.costoBase??promo.precioAnterior)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
+      const priceMarkup=promoActive?`<div class="public-catalog-weekly-price"><span class="public-catalog-old-price">${money(promo.precioAnterior??item.precioVenta)}</span><strong class="public-catalog-price public-catalog-sale-price">${money(promo.precioOferta)}</strong><span class="public-catalog-cost-reference">Descuento: ${money(promo.montoDescuento??0)} (calculado sobre el costo)</span><small>Oferta hasta ${promoEnd}</small></div>`:`<strong class="public-catalog-price">${money(item.precioVenta)}</strong>`;
       return `
       <article class="public-catalog-card ${promoActive?'is-weekly-product':''}">
         <div class="public-catalog-image">
