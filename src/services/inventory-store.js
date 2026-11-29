@@ -29,6 +29,9 @@ export function recordPurchase(data) {
   const quantity = Number(data.quantity);
   const unit = data.unit;
   const totalPrice = Number(data.totalPrice);
+  const purchaseColorHex = category === 'Filamento' && /^#[0-9a-f]{6}$/i.test(String(data.colorHex || ''))
+    ? String(data.colorHex).toLowerCase()
+    : '';
 
   if (!category || !name) throw new Error('Completa la categoría y el nombre.');
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('La cantidad debe ser mayor que cero.');
@@ -41,6 +44,7 @@ export function recordPurchase(data) {
     nombre: name,
     cantidad: quantity,
     unidad: unit,
+    ...(purchaseColorHex ? { colorHex: purchaseColorHex } : {}),
     precioTotal: totalPrice,
     proveedor: String(data.supplier || '').trim(),
     compradoPor: String(data.purchasedBy || '').trim(),
@@ -53,9 +57,7 @@ export function recordPurchase(data) {
 
   if (category !== 'Equipo') {
     const baseUnit = UNIT_INFO[unit].base;
-    const colorHex = category === 'Filamento' && /^#[0-9a-f]{6}$/i.test(String(data.colorHex || ''))
-      ? String(data.colorHex).toLowerCase()
-      : '';
+    const colorHex = purchaseColorHex;
     let material = inventoryState.materials.find(item => {
       const sameBaseMaterial = item.categoria === category &&
         item.unidad === baseUnit &&
