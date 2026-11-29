@@ -90,7 +90,11 @@ function renderList(root) {
     const image=item.imagenUrl?'<img src="'+esc(item.imagenUrl)+'" alt="" loading="lazy">':'<div class="catalog-admin-no-image">AM3D</div>';
     const season=item.coleccionCatalogo;
     const seasonTag=season?'<span class="catalog-admin-collection-tag">'+(season.iconUrl?'<img src="'+esc(season.iconUrl)+'" alt="">':'')+esc(season.nombre)+'</span>':'';
-    return '<article class="catalog-admin-card"><div class="catalog-admin-thumb">'+image+'</div><div class="catalog-admin-info"><span class="catalog-admin-status '+(archived?'is-hidden':'is-live')+'">'+(archived?'RETIRADA':'PUBLICADA')+'</span>'+seasonTag+'<h3>'+esc(item.nombre||'Publicación')+'</h3><small>'+esc(item.codigo||item.id)+' · '+(item.tipoRegistro==='trabajo'?'Trabajo':'Producto')+'</small><strong>'+money(item.precioVenta)+'</strong><p>'+esc(item.descripcion||'Sin descripción')+'</p></div><div class="catalog-admin-actions"><button type="button" class="management-button secondary" data-catalog-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button '+(archived?'':'danger')+'" data-catalog-toggle="'+esc(item.id)+'">'+(archived?'Volver a publicar':'Retirar')+'</button></div></article>';
+    const promo=item.productoSemana;
+    const promoActive=promo&&Date.parse(promo.fin)>Date.now();
+    const promoTag=promoActive?'<span class="catalog-weekly-admin-tag">★ PRODUCTO DE LA SEMANA · -'+esc(promo.descuentoPorcentaje)+'%</span>':(promo?'<span class="catalog-weekly-admin-expired">OFERTA VENCIDA</span>':'');
+    const actions=archived?'':'<button type="button" class="management-button secondary" data-catalog-collection="'+esc(item.id)+'">Asignar colección</button><button type="button" class="management-button secondary" data-catalog-weekly="'+esc(item.id)+'">'+(promoActive?'Editar oferta semanal':'Producto de la semana')+'</button>';
+    return '<article class="catalog-admin-card"><div class="catalog-admin-thumb">'+image+'</div><div class="catalog-admin-info"><span class="catalog-admin-status '+(archived?'is-hidden':'is-live')+'">'+(archived?'RETIRADA':'PUBLICADA')+'</span>'+promoTag+seasonTag+'<h3>'+esc(item.nombre||'Publicación')+'</h3><small>'+esc(item.codigo||item.id)+' · '+(item.tipoRegistro==='trabajo'?'Trabajo':'Producto')+'</small><strong>'+money(item.precioVenta)+'</strong><p>'+esc(item.descripcion||'Sin descripción')+'</p></div><div class="catalog-admin-actions">'+actions+'<button type="button" class="management-button secondary" data-catalog-edit="'+esc(item.id)+'">Editar</button><button type="button" class="management-button '+(archived?'':'danger')+'" data-catalog-toggle="'+esc(item.id)+'">'+(archived?'Volver a publicar':'Retirar')+'</button></div></article>';
   }).join(''):'<p class="management-empty">No hay publicaciones en esta vista.</p>';
 }
 function openEditor(root,record) {
@@ -148,6 +152,67 @@ function openEditor(root,record) {
   dialog.showModal();
 }
 
+
+function showAdminFeedback(root,message) {
+  const feedback=root.querySelector('#catalog-admin-feedback');
+  feedback.hidden=false;feedback.textContent=message;
+}
+function openCollectionAssignment(root,record) {
+  const dialog=document.createElement('dialog');dialog.className='management-form-dialog catalog-admin-dialog';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">DESTACAR EN CATÁLOGO</p><h3>Asignar colección</h3><p>'+esc(record.nombre||'Publicación')+'</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><label class="management-field">Colección<select name="collectionId"><option value="">Sin colección especial</option>'+collections().map(item=>'<option value="'+esc(item.id)+'">'+esc(item.nombre)+'</option>').join('')+'</select></label><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Guardar selección</button></div></form>';
+  const form=dialog.querySelector('form');form.elements.collectionId.value=record.collectionId||'';
+  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const error=dialog.querySelector('.management-dialog-error');const submit=form.querySelector('[type="submit"]');
+    const id=form.elements.collectionId.value;const metadata=collectionMetadata(id);const previous=JSON.parse(JSON.stringify(overrides()[record.id]||{}));
+    submit.disabled=true;submit.textContent='Guardando…';
+    try {
+      overrides()[record.id]={...previous,collectionId:id};
+      const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó el guardado.');
+      await updateDoc(doc(db,'catalogo_publico',record.id),{coleccionCatalogo:metadata});
+      dialog.close();await loadRecords();renderList(root);renderCollections(root);
+      showAdminFeedback(root,metadata?'Publicación asignada a «'+metadata.nombre+'».':'Publicación retirada de su colección.');
+    } catch(err) {
+      overrides()[record.id]=previous;error.textContent='No se pudo guardar: '+err.message;error.hidden=false;submit.disabled=false;submit.textContent='Guardar selección';
+    }
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});document.body.append(dialog);dialog.showModal();
+}
+function openWeeklyOffer(root,record) {
+  const current=record.productoSemana&&Date.parse(record.productoSemana.fin)>Date.now()?record.productoSemana:null;
+  const dialog=document.createElement('dialog');dialog.className='management-form-dialog catalog-admin-dialog';
+  dialog.innerHTML='<form class="management-dialog-form"><div class="management-dialog-heading"><div><p class="eyebrow">PROMOCIÓN DESTACADA</p><h3>Producto de la semana</h3><p>'+esc(record.nombre||'Publicación')+'</p></div><button type="button" class="management-dialog-close" data-close>×</button></div><div class="catalog-weekly-base-price">Precio actual: <strong>'+money(record.precioVenta)+'</strong></div><label class="management-field">Descuento (%)<input name="discount" type="number" min="1" max="90" step="1" required placeholder="Ej. 15"><small>El precio de oferta se calculará automáticamente. La promoción dura siete días exactos desde que guardas.</small></label><div class="catalog-weekly-price-preview" aria-live="polite"></div><p class="catalog-weekly-single-note">Solo puede haber un producto de la semana activo a la vez. Al activar otro, la oferta anterior termina.</p><p class="management-dialog-error" hidden role="alert"></p><div class="management-dialog-actions"><button type="button" class="management-button secondary" data-close>Cancelar</button><button type="submit" class="management-button">Activar por 7 días</button></div></form>';
+  const form=dialog.querySelector('form');form.elements.discount.value=current?.descuentoPorcentaje||'';
+  const preview=dialog.querySelector('.catalog-weekly-price-preview');
+  const updatePreview=()=>{const pct=Number(form.elements.discount.value);if(pct>=1&&pct<=90){const offer=Math.round(Number(record.precioVenta||0)*(1-pct/100)*100)/100;preview.innerHTML='<span>Precio con descuento</span><strong>'+money(offer)+'</strong><small>Ahorras '+money(Number(record.precioVenta||0)-offer)+'</small>';}else preview.textContent='Introduce un descuento entre 1 % y 90 %.';};
+  form.elements.discount.addEventListener('input',updatePreview);updatePreview();
+  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const error=dialog.querySelector('.management-dialog-error');const submit=form.querySelector('[type="submit"]');const pct=Number(form.elements.discount.value);
+    if(!Number.isInteger(pct)||pct<1||pct>90){error.textContent='El descuento debe ser un número entero entre 1 % y 90 %.';error.hidden=false;return;}
+    const now=Date.now();const promo={descuentoPorcentaje:pct,precioAnterior:Number(record.precioVenta||0),precioOferta:Math.round(Number(record.precioVenta||0)*(1-pct/100)*100)/100,inicio:new Date(now).toISOString(),fin:new Date(now+7*24*60*60*1000).toISOString()};
+    const previousOverrides=JSON.parse(JSON.stringify(overrides()));
+    submit.disabled=true;submit.textContent='Activando…';
+    try {
+      const batch=[];
+      for(const item of records) {
+        if(item._archived)continue;
+        const nextPromo=item.id===record.id?promo:null;
+        await updateDoc(doc(db,'catalogo_publico',item.id),{productoSemana:nextPromo});
+        if(item.id===record.id)overrides()[item.id]={...(overrides()[item.id]||{}),productoSemana:promo};
+        else if(overrides()[item.id]?.productoSemana)delete overrides()[item.id].productoSemana;
+      }
+      const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó la promoción.');
+      dialog.close();await loadRecords();renderList(root);renderCollections(root);
+      showAdminFeedback(root,'«'+record.nombre+'» es ahora el producto de la semana con '+pct+' % de descuento, durante siete días.');
+    } catch(err) {
+      appState.settings.catalogoPublicaciones=previousOverrides;
+      error.textContent='No se pudo activar la promoción: '+err.message;error.hidden=false;submit.disabled=false;submit.textContent='Activar por 7 días';
+    }
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});document.body.append(dialog);dialog.showModal();
+}
+
 function renderCollections(root) {
   const target=root.querySelector('#catalog-collections-list');
   target.innerHTML=collections().length?collections().map(item=>{
@@ -198,6 +263,10 @@ export async function renderCatalogManagement(root) {
   root.querySelector('#catalog-admin-list').addEventListener('click',async event=>{
     const edit=event.target.closest('[data-catalog-edit]');
     const toggle=event.target.closest('[data-catalog-toggle]');
+    const assign=event.target.closest('[data-catalog-collection]');
+    const weekly=event.target.closest('[data-catalog-weekly]');
+    if(assign) {const record=records.find(item=>item.id===assign.dataset.catalogCollection);if(record)openCollectionAssignment(root,record);return;}
+    if(weekly) {const record=records.find(item=>item.id===weekly.dataset.catalogWeekly);if(record)openWeeklyOffer(root,record);return;}
     if(edit) {
       const record=records.find(item=>item.id===edit.dataset.catalogEdit);
       if(record)openEditor(root,record);
