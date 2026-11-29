@@ -1796,3 +1796,38 @@ body { background: #f5f5f2; }
 .quote-reference-preview[hidden]{display:none}
 .quote-reference-preview img{width:auto;height:auto;max-width:min(100%,220px);max-height:180px;object-fit:contain;border-radius:7px}
 @media(max-width:560px){.quote-reference-drop{min-height:92px;padding:12px}.quote-reference-preview{align-items:flex-start}}
+
+
+/* Temporadas y colecciones del catálogo AM3D */
+.catalog-collections-manager{display:grid;gap:13px;margin:0 0 16px;padding:16px}
+.catalog-collections-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.catalog-collections-heading h3{margin:0 0 5px;font-size:16px;color:#20283a}
+.catalog-collections-heading p{margin:0;max-width:650px;color:#64748b;font-size:11px;line-height:1.5}
+.catalog-collections-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:9px}
+.catalog-collection-admin-item{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:10px;padding:10px;border:1px solid #e1e7f0;border-radius:11px;background:#fff}
+.catalog-collection-admin-item>img,.catalog-collection-admin-placeholder{width:48px;height:48px;object-fit:contain;border-radius:9px;background:#f3f5f9}
+.catalog-collection-admin-placeholder{display:grid;place-items:center;color:#e0a12a;font-size:27px}
+.catalog-collection-admin-item>div:nth-child(2){display:grid;gap:4px;min-width:0}
+.catalog-collection-admin-item strong{font-size:13px;color:#20283a;overflow-wrap:anywhere}
+.catalog-collection-admin-item small{font-size:10px;color:#64748b}
+.catalog-collection-admin-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px}
+.catalog-collection-admin-actions .management-button{min-height:29px;padding:5px 9px;font-size:10px}
+.catalog-collection-icon-preview{display:grid;place-items:center;min-height:110px;padding:12px;border:1px dashed #cbd5e1;border-radius:11px;background-color:#f8fafc;background-image:linear-gradient(45deg,#e9edf3 25%,transparent 25%),linear-gradient(-45deg,#e9edf3 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e9edf3 75%),linear-gradient(-45deg,transparent 75%,#e9edf3 75%);background-size:18px 18px;background-position:0 0,0 9px,9px -9px,-9px 0}
+.catalog-collection-icon-preview img{display:block;width:auto;height:auto;max-width:100%;max-height:105px;object-fit:contain}
+.catalog-collection-icon-preview span{font-size:11px;color:#64748b}
+.catalog-admin-collection-tag{display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;margin:5px 0;padding:4px 8px;border-radius:999px;background:#fff4df;color:#86530c;font-size:10px;font-weight:850}
+.catalog-admin-collection-tag img{width:19px;height:19px;object-fit:contain}
+.public-catalog-collection-mark{position:absolute;z-index:2;top:10px;left:10px;display:flex;align-items:center;gap:7px;max-width:calc(100% - 20px);padding:6px 10px 6px 6px;border:1px solid rgba(255,255,255,.82);border-radius:999px;background:rgba(255,255,255,.88);box-shadow:0 3px 13px rgba(15,23,42,.18);backdrop-filter:blur(7px);pointer-events:none}
+.public-catalog-collection-mark img{display:block;width:38px;height:38px;flex:0 0 38px;object-fit:contain}
+.public-catalog-collection-mark span{overflow:hidden;color:#243047;font-size:11px;font-weight:900;text-overflow:ellipsis;white-space:nowrap}
+.public-catalog-card:has(.public-catalog-collection-mark){border-color:#e6c987;box-shadow:0 5px 18px rgba(151,104,24,.1)}
+@media(max-width:600px){
+ .catalog-collections-manager{padding:12px}
+ .catalog-collections-heading{align-items:flex-start;flex-direction:column}
+ .catalog-collections-heading>.management-button{width:100%}
+ .catalog-collection-admin-item{grid-template-columns:42px minmax(0,1fr);gap:8px;padding:8px}
+ .catalog-collection-admin-item>img,.catalog-collection-admin-placeholder{width:42px;height:42px}
+ .public-catalog-collection-mark{top:7px;left:7px;gap:5px;padding:4px 8px 4px 4px}
+ .public-catalog-collection-mark img{width:30px;height:30px;flex-basis:30px}
+ .public-catalog-collection-mark span{font-size:10px}
+}
