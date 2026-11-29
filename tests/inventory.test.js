@@ -71,6 +71,8 @@ test('separa el stock de filamentos con el mismo nombre pero distinto color', ()
   assert.equal(inventoryState.materials.find(item => item.colorHex === '#000000').stock, 1250);
   assert.equal(inventoryState.materials.find(item => item.colorHex === '#ffffff').stock, 1000);
   assert.equal(inventoryState.purchases.length, 3);
+  assert.equal(inventoryState.purchases[0].colorHex, '#000000');
+  assert.equal(inventoryState.purchases[1].colorHex, '#ffffff');
 });
 
 test('mantiene separados los filamentos históricos sin color de las nuevas variantes por color', () => {
