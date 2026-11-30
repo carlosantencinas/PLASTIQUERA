@@ -1230,7 +1230,7 @@ export
 function finance() {
   const today=dateValue();
   return `<div class="finance-toolbar management-card">
-    <div><h3>Período de análisis</h3><p class="management-help">Los ingresos se calculan con ventas registradas y pagos efectivamente recibidos de consignaciones.</p></div>
+    <div><h3>Período de análisis</h3><p class="management-help">Los ingresos incluyen anticipos de pedidos, saldos finales de ventas y pagos de consignaciones. Los anticipos vinculados se descuentan del saldo final para no duplicar ingresos.</p></div>
     <div class="finance-filters"><label class="management-field">Desde<input type="date" id="finance-from" value="${today.slice(0,7)}-01"></label><label class="management-field">Hasta<input type="date" id="finance-to" value="${today}"></label></div>
   </div>
   <div id="finance-summary" class="management-stats"></div>
@@ -1259,7 +1259,7 @@ function financeMovements(from,to) {
   appState.sales.forEach(s=>{
     if(!inRange(s.fecha))return;
     const job=s.jobId?appState.jobs.find(item=>item.id===s.jobId):null;
-    const paidBefore=job?(job.data?.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0):0;
+    const paidBefore=job?(job.data?.pagos||[]).filter(payment=>Number(payment.fecha||0)<=Number(s.fecha||0)).reduce((sum,p)=>sum+Number(p.monto||0),0):0;
     const remaining=Math.max(0,Number(s.monto||0)-paidBefore);
     if(remaining>0)rows.push({id:s.id,fecha:s.fecha,tipo:'Ingreso',categoria:'Venta',concepto:'Saldo de venta · '+(s.cliente||s.jobNombre||'Sin cliente'),metodo:s.metodoPago||'—',monto:remaining});
   });
