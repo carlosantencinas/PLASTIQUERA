@@ -658,6 +658,10 @@ export function renderJobsView(container) {
     const previousJob = editingId ? jobs.find(job => job.id === editingId) : null;
     // No alterar cotizaciones antiguas al editarlas: la reserva aplica a los trabajos nuevos.
     if (previousJob) { data.reservaFilamentoPct = Number(previousJob.data.reservaFilamentoPct) || 0; data.pagos = Array.isArray(previousJob.data.pagos) ? previousJob.data.pagos : []; } else data.pagos = [];
+    const paidTotal = data.pagos.reduce((sum,payment)=>sum+Number(payment.monto||0),0);
+    const projectedTotal = calculateJob(data).precioVenta;
+    if(paidTotal>projectedTotal+0.01){window.alert('El nuevo precio del trabajo no puede ser inferior a los pagos que ya recibiste ('+money(paidTotal)+').');return;}
+    if(previousJob && appState.sales.some(sale=>sale.jobId===jobId) && (previousJob.data.productoId!==data.productoId || previousJob.data.variantId!==data.variantId)){window.alert('No puedes cambiar el producto o variante de un trabajo que ya tiene ventas vinculadas. Edita o reasigna primero esas ventas para conservar la trazabilidad.');return;}
     data.imagenReferencia = quoteReferenceFile ? await uploadProductImage(quoteReferenceFile, 'cotizacion-' + jobId) : (quoteReferenceUrl || previousJob?.data?.imagenReferencia || '');
     data.codigoCatalogo = previousJob?.data?.codigoCatalogo || ('TR-' + String(jobId).replace(/[^a-z0-9]/gi, '').slice(-8).toUpperCase());
     try {
