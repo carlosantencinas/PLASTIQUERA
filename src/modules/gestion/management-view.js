@@ -708,6 +708,7 @@ function openProductDialog(root, product=null) {
     const name=String(data.nombre||'').trim(), code=String(data.codigo||'').trim(), type=String(data.tipo||'').trim().toUpperCase();
     error.hidden=true;
     if(!name||!code||!PRODUCT_TYPES.some(([value])=>value===type)){error.textContent='Completa el nombre, tipo y código del producto.';error.hidden=false;return;}
+    if((!editing||code!==product.codigo)&&!code.includes('-')){error.textContent='El código debe incluir guiones para separar sus segmentos. Usa el formato AM3D-TIPO-COLOR-0001.';error.hidden=false;return;}
     if(!isProductCodeAvailable(code,appState.products,{productId:product?.id||null,kind:'product'})){error.textContent='Ese código ya está utilizado por otro producto o variante.';error.hidden=false;return;}
     const previous=product?{...product}:null;
     const catalogPriceText=String(data.precioVenta??'').trim();
@@ -1019,6 +1020,7 @@ function attachProducts(root) {
       const code=String(codeField?.value||'').trim();
       if(!job?.data){alert('No se encontró el trabajo que deseas asignar.');return;}
       if(!name||!code||!PRODUCT_TYPES.some(([value])=>value===type)){alert('Completa un nombre, tipo y código válido.');return;}
+      if(!code.includes('-')){alert('El código debe incluir guiones para separar sus segmentos. Usa el formato AM3D-TIPO-COLOR-0001.');return;}
       if(!isProductCodeAvailable(code,appState.products,{kind:'product'})){alert('El código '+code+' ya está utilizado.');return;}
       const previousProductId=job.data.productoId??null;
       const previousVariantId=job.data.variantId??null;
