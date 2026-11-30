@@ -1,4 +1,5 @@
 import { calculateJob } from '../../calculations/jobs.js';
+import { getProductVariants } from '../../calculations/product-variants.js';
 import JsBarcode from 'jsbarcode';
 import { appState, saveAppState } from '../../services/app-store.js';
 import { uploadProductImage } from '../../services/product-images.js';
@@ -75,6 +76,10 @@ function readForm(form) {
     fecha,
     descripcion: String(fd.get('descripcion') || '').trim(),
     estadoTrabajo: String(fd.get('estadoTrabajo') || 'cotizacion'),
+    productoId: String(fd.get('productoId') || '') || null,
+    variantId: String(fd.get('variantId') || '') || null,
+    fechaEntrega: fd.get('fechaEntrega') ? new Date(`${fd.get('fechaEntrega')}T12:00:00`).getTime() : null,
+    estadoPedido: String(fd.get('estadoPedido') || 'recibido'),
     materialId,
     materialNombre: selectedNames.join(', '),
     materiales,
@@ -180,7 +185,8 @@ function renderHistory(filters = {}) {
     rosa:'#e879a8', pink:'#e879a8', gris:'#8b929e', gray:'#8b929e', grey:'#8b929e',
     plateado:'#b9c0ca', silver:'#b9c0ca', dorado:'#c9a227', gold:'#c9a227',
   };
-  const statusLabels = { cotizacion:'Cotización', pendiente:'Pendiente', realizado:'Realizado' };
+  const statusLabels = { cotizacion:'Cotización', pendiente:'Pendiente de producción', realizado:'Producción realizada' };
+  const orderLabels = { recibido:'Pedido recibido', en_produccion:'En producción', listo_entrega:'Listo para entregar', entregado:'Entregado', cancelado:'Cancelado' };
   const normalized = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const matches = (value, filter) => !filter || normalized(value).includes(normalized(filter));
   const searchableMoney = value => {
@@ -198,7 +204,7 @@ function renderHistory(filters = {}) {
     const dateValue = Number.isNaN(date.getTime()) ? '' : dateInput(date.getTime());
     const statusValue = data.estadoTrabajo || 'realizado';
     return matches([data.nombre, data.cliente].join(' '), filters.trabajo)
-      && matches([statusValue, statusLabels[statusValue] || ''].join(' '), filters.estado)
+      && matches([statusValue, statusLabels[statusValue] || '', data.estadoPedido || 'recibido', orderLabels[data.estadoPedido || 'recibido'] || ''].join(' '), filters.estado)
       && matches(dateValue, filters.fecha)
       && matches(filamentText, filters.filamento)
       && matches(searchableMoney(job.calc?.costoTotal), filters.costo)
@@ -210,14 +216,14 @@ function renderHistory(filters = {}) {
   return `
     <div class="job-table-scroll"><table class="job-table">
       <thead>
-        <tr><th>Trabajo</th><th>Estado</th><th>Fecha</th><th>Filamento utilizado</th><th>Costo</th><th>Precio sugerido</th><th>Ganancia</th><th></th></tr>
+        <tr><th>Trabajo / producto</th><th>Estado</th><th>Entrega</th><th>Filamento</th><th>Precio</th><th>Pagado</th><th>Saldo</th><th></th></tr>
         <tr class="job-history-filter-row">
           <th>${filterInput('trabajo','Trabajo o cliente')}</th>
           <th><select class="job-history-filter" data-history-filter="estado" aria-label="Filtrar por estado">
             <option value="">Todos</option>
             <option value="cotizacion" ${filters.estado === 'cotizacion' ? 'selected' : ''}>Cotización</option>
             <option value="pendiente" ${filters.estado === 'pendiente' ? 'selected' : ''}>Pendiente</option>
-            <option value="realizado" ${filters.estado === 'realizado' ? 'selected' : ''}>Realizado</option>
+            <option value="realizado" ${filters.estado === 'realizado' ? 'selected' : ''}>Producción realizada</option><option value="recibido" ${filters.estado === 'recibido' ? 'selected' : ''}>Pedido recibido</option><option value="en_produccion" ${filters.estado === 'en_produccion' ? 'selected' : ''}>En producción</option><option value="listo_entrega" ${filters.estado === 'listo_entrega' ? 'selected' : ''}>Listo para entregar</option><option value="entregado" ${filters.estado === 'entregado' ? 'selected' : ''}>Entregado</option>
           </select></th>
           <th>${filterInput('fecha','Fecha','date')}</th>
           <th>${filterInput('filamento','Color o material')}</th>
@@ -256,7 +262,7 @@ function renderHistory(filters = {}) {
           <td class="job-highlight">${money(job.calc.precioVenta)}</td>
           <td>${money(job.calc.ganancia)}</td>
           <td><div class="job-actions">
-            <button type="button" data-quote="${job.id}" class="job-action">Ver cotización</button>
+            <button type="button" data-quote="${job.id}" class="job-action">Ver cotización</button>\n            <button type="button" data-job-payment="${job.id}" class="job-action">Registrar pago</button>
             ${job.data.estadoTrabajo !== 'realizado' ? `<button type="button" data-mark-realized="${job.id}" class="job-action">Marcar realizado</button>` : `<button type="button" data-duplicate="${job.id}" class="job-action">Copiar a nueva cotización</button>`}
             <button type="button" data-edit="${job.id}" class="job-action">Editar</button>
             <button type="button" data-delete="${job.id}" class="job-action danger">Eliminar</button>
@@ -379,7 +385,7 @@ export function renderJobsView(container) {
             <label class="job-field job-span-2"><span>Descripción / notas</span><textarea name="descripcion" rows="2" placeholder="Color, acabado, referencias…"></textarea></label>
           <div class="job-field job-span-2 quote-reference-upload"><span>Imagen de referencia (opcional)</span><label class="quote-reference-drop" id="quoteReferenceDrop"><input type="file" id="quoteReferenceFile" accept="image/*" hidden><strong>Pega una imagen con Ctrl + V o haz clic para seleccionarla</strong><small>Se adjuntará al reporte PDF de cotización.</small></label><div class="quote-reference-preview" id="quoteReferencePreview" hidden></div></div>
           </div>
-          <div class="jobs-subheading">Tipo de registro</div>
+          <div class="jobs-subheading">Pedido, producto y entrega</div>\n          <div class="jobs-form-grid">\n            <label class="job-field"><span>Producto del catálogo</span><select name="productoId" id="jobProduct"><option value="">Sin producto vinculado</option>${appState.products.map(p=>`<option value="${escapeText(p.id)}">${escapeText(p.codigo)} · ${escapeText(p.nombre)}</option>`).join('')}</select></label>\n            <label class="job-field"><span>Variante / color</span><select name="variantId" id="jobVariant"><option value="">Selecciona producto primero</option></select></label>\n            <label class="job-field"><span>Fecha comprometida de entrega</span><input name="fechaEntrega" type="date"></label>\n            <label class="job-field"><span>Seguimiento del pedido</span><select name="estadoPedido"><option value="recibido">Pedido recibido</option><option value="en_produccion">En producción</option><option value="listo_entrega">Listo para entregar</option><option value="entregado">Entregado</option><option value="cancelado">Cancelado</option></select></label>\n          </div>\n          <p class="job-help">Vincula aquí el producto y su variante para que producción, stock y ventas compartan el mismo registro. La fecha comprometida aparecerá en el seguimiento de entregas.</p>\n          <div class="jobs-subheading">Tipo de registro</div>
           <div class="jobs-form-grid">
             <label class="job-field job-span-2"><span>Estado del trabajo</span><select name="estadoTrabajo"><option value="cotizacion" selected>Cotización (no descuenta inventario)</option><option value="pendiente">Aceptado / pendiente de producción</option><option value="realizado">Realizado (descuenta filamento)</option></select></label>
           </div>
@@ -445,7 +451,7 @@ export function renderJobsView(container) {
   const materialPrice = form.elements.precioKg;
   const filamentRoot = container.querySelector('#jobFilaments');
   const materialHelp = container.querySelector('#jobMaterialHelp');
-  const historyFilters = { trabajo:'', estado:'', fecha:'', filamento:'', costo:'', precio:'', ganancia:'' };
+  const historyFilters = { trabajo:'', estado:'', fecha:'', filamento:'', precio:'', pagado:'', saldo:'' };\n  const productSelect=form.elements.productoId;\n  const variantSelect=form.elements.variantId;\n  function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }\n  productSelect.addEventListener('change',()=>refreshJobVariants());
 
   function filamentRowMarkup(row = {}) {
     const options = ['<option value="manual">Costo manual / sin descuento</option>', ...inventoryState.materials
@@ -553,7 +559,7 @@ export function renderJobsView(container) {
   function reset() {
     editingId = null;
     form.reset();
-    form.elements.fecha.value = dateInput(Date.now());
+    form.elements.fecha.value = dateInput(Date.now());\n    form.elements.fechaEntrega.value = '';\n    form.elements.estadoPedido.value = 'recibido';\n    productSelect.value = ''; refreshJobVariants();
     const settings = appState.settings || {};
     form.elements.precioKwh.value = String(settings.precioKwh ?? 0.70);
     form.elements.tipoImpresora.value = 'Anycubic Kobra X (FDM multicolor)';
@@ -639,7 +645,7 @@ export function renderJobsView(container) {
     const jobId = editingId || (globalThis.crypto?.randomUUID?.() ?? `job_${Date.now()}_${Math.random().toString(36).slice(2)}`);
     const previousJob = editingId ? jobs.find(job => job.id === editingId) : null;
     // No alterar cotizaciones antiguas al editarlas: la reserva aplica a los trabajos nuevos.
-    if (previousJob) data.reservaFilamentoPct = Number(previousJob.data.reservaFilamentoPct) || 0;
+    if (previousJob) { data.reservaFilamentoPct = Number(previousJob.data.reservaFilamentoPct) || 0; data.pagos = Array.isArray(previousJob.data.pagos) ? previousJob.data.pagos : []; } else data.pagos = [];
     data.imagenReferencia = quoteReferenceFile ? await uploadProductImage(quoteReferenceFile, 'cotizacion-' + jobId) : (quoteReferenceUrl || previousJob?.data?.imagenReferencia || '');
     data.codigoCatalogo = previousJob?.data?.codigoCatalogo || ('TR-' + String(jobId).replace(/[^a-z0-9]/gi, '').slice(-8).toUpperCase());
     try {
@@ -727,8 +733,8 @@ export function renderJobsView(container) {
     const editButton = event.target.closest('[data-edit]');
     const duplicateButton = event.target.closest('[data-duplicate]');
     const markRealized = event.target.closest('[data-mark-realized]');
-    const deleteButton = event.target.closest('[data-delete]');
-    if (productionLabel) {
+    const deleteButton = event.target.closest('[data-delete]');\n    const paymentButton = event.target.closest('[data-job-payment]');
+    if (paymentButton) {\n      const job=jobs.find(item=>item.id===paymentButton.dataset.jobPayment); if(!job)return;\n      const paid=(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0); const balance=Math.max(0,Number(job.calc?.precioVenta||0)-paid);\n      if(balance<=0){window.alert('Este pedido no tiene saldo pendiente.');return;}\n      const amountText=window.prompt('Saldo pendiente: '+money(balance)+'\\nMonto recibido (Bs):',balance.toFixed(2)); if(amountText===null)return; const amount=number(amountText);\n      if(!Number.isFinite(amount)||amount<=0||amount>balance){window.alert('Ingresa un monto mayor que cero y no superior al saldo pendiente.');return;}\n      const method=window.prompt('Método de pago (Efectivo, QR, Transferencia u Otro):','QR'); if(method===null)return;\n      const payment={id:globalThis.crypto?.randomUUID?.()||'pago_'+Date.now(),monto:amount,fecha:Date.now(),metodoPago:method.trim()||'No especificado',createdAt:Date.now()};\n      if(!Array.isArray(job.data.pagos))job.data.pagos=[]; job.data.pagos.push(payment); job.updatedAt=Date.now(); paymentButton.disabled=true;\n      saveAppState().then(ok=>{if(!ok)throw new Error('Firestore no confirmó el pago.');refresh();}).catch(error=>{job.data.pagos=job.data.pagos.filter(item=>item.id!==payment.id);paymentButton.disabled=false;window.alert('No se pudo guardar el pago: '+error.message);});\n      return;\n    }\n    if (productionLabel) {
       const job = jobs.find(item => item.id === productionLabel.dataset.productionLabel);
       if (job) printProductionLabels([job]);
     }
@@ -785,7 +791,7 @@ export function renderJobsView(container) {
           form.elements[key].value = key === 'fecha' ? dateInput(value) : value;
         }
       });
-      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
+      productSelect.value=job.data.productoId||''; refreshJobVariants(job.data.variantId||'');\n      if(job.data.fechaEntrega)form.elements.fechaEntrega.value=dateInput(job.data.fechaEntrega);\n      form.elements.estadoPedido.value=job.data.estadoPedido||'recibido';\n      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
         ? job.data.materiales.map(item => ({ ...item, precioGramo: item.precioGramo ?? (Number(job.data.precioKg || 0) / 1000) }))
         : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos, color: '', precioGramo: Number(job.data.precioKg || 0) / 1000 }]);
       container.querySelector('#jobFormTitle').textContent = 'Editar trabajo';
