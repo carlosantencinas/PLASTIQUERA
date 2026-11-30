@@ -238,7 +238,7 @@ function clients() {
 function sales() {
   return `<div class="management-grid">
     <form class="management-card" id="sale-form"><h3>Registrar venta</h3>
-      <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
+      <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <div id="sale-product-preview" class="sale-product-preview" hidden></div>
       <input type="hidden" name="jobId" id="sale-job-id">\n      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
       <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${appState.clients.map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
@@ -256,7 +256,7 @@ function consignments() {
     <form class="management-card" id="consignment-form"><h3>Registrar entrega a tienda</h3>
       <label class="management-field">Tienda<input name="tienda" list="management-stores" required><datalist id="management-stores">${appState.clients.filter(c=>c.tipo==='Tienda').map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <label class="management-field">Contacto<input name="contacto"></label>
-      <label class="management-field">Producto<select name="productoId" id="cons-product"><option value="">Producto libre / sin código</option>${appState.products.map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
+      <label class="management-field">Producto<select name="productoId" id="cons-product"><option value="">Producto libre / sin código</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <label class="management-field">Variante<select name="variantId" id="cons-variant"><option value="">Selecciona producto primero</option></select></label>
       <label class="management-field">Descripción libre<input name="productoLibre" placeholder="Descripción si no hay producto"></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Precio por unidad (Bs)<input name="precioUnitario" type="number" min="0.01" step="0.01" required></label></div>
@@ -270,7 +270,7 @@ function consignments() {
 }
 
 function renderSellableProductsTable(root) {
-  const availableProducts = appState.products.map(product => {
+  const availableProducts = [...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(product => {
     const stock = stockFor(product.id);
     const relatedJobs = jobIdsFor(product.id).sort((a,b) =>
       Number(b.updatedAt || b.createdAt || b.data?.fecha || 0) - Number(a.updatedAt || a.createdAt || a.data?.fecha || 0)
@@ -442,8 +442,9 @@ function renderProductsTable(root, filters = {}) {
     return false;
   };
   const unassigned=completed.filter(job=>!hasValidProductLink(job)&&jobMatches(job,null));
+  products.sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
   const cards=products.map(p=>{
-    const st=stockFor(p.id),vs=getProductVariants(p),productBarcode=barcodeImageSource(p.codigo),linked=appState.jobs.filter(j=>j.data?.productoId===p.id&&jobMatches(j,p)),publishedJobs=linked.filter(j=>j.data?.catalogoPublicado===true).length,publishButtonLabel=linked.length>0&&publishedJobs===linked.length?'Ya publicado':publishedJobs>0?`Publicar trabajos (${publishedJobs}/${linked.length})`:'Publicar trabajos';
+    const st=stockFor(p.id),vs=getProductVariants(p),productBarcode=barcodeImageSource(p.codigo),linked=appState.jobs.filter(j=>j.data?.productoId===p.id&&jobMatches(j,p)).sort((a,b)=>Number(b.createdAt||b.updatedAt||b.data?.fecha||0)-Number(a.createdAt||a.updatedAt||a.data?.fecha||0)),publishedJobs=linked.filter(j=>j.data?.catalogoPublicado===true).length,publishButtonLabel=linked.length>0&&publishedJobs===linked.length?'Ya publicado':publishedJobs>0?`Publicar trabajos (${publishedJobs}/${linked.length})`:'Publicar trabajos';
     const jobRows=linked.map(j=>{
       const qty=pieces(j),sold=appState.sales.filter(x=>x.jobId===j.id).reduce((n,x)=>n+Number(x.cantidad||1),0),available=Math.max(0,qty-sold),variant=vs.find(v=>v.id===j.data?.variantId),jobStatus=j.data?.estadoTrabajo||'realizado',statusLabel=jobStatus==='realizado'?'Realizado':jobStatus==='pendiente'?'Pendiente':'Cotización';
       return `<article class="catalog-dashboard-job"><div class="catalog-dashboard-job-title"><b>${esc(j.data?.nombre||p.nombre)}</b><span class="catalog-job-status status-${esc(jobStatus)}">${statusLabel}</span></div><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small>
@@ -476,7 +477,7 @@ function renderAssignments(root) {
 }
 function renderClientsTable(root, query='') {
   const q=query.toLowerCase();
-  const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q));
+  const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
   if(!rows.length){root.innerHTML='<p class="management-empty">No hay clientes o tiendas que coincidan.</p>';return;}
   root.innerHTML=`<table class="management-table"><thead><tr><th>Tipo</th><th>Nombre</th><th>Teléfono</th><th>Contacto</th><th>Dirección</th><th></th></tr></thead><tbody>${rows.map(c=>`<tr><td>${esc(c.tipo)}</td><td><b>${esc(c.nombre)}</b><small>${esc(c.notas)}</small></td><td>${esc(c.telefono)}</td><td>${esc(c.contacto)}</td><td>${esc(c.direccion)}</td><td><button class="management-link" data-client-history="${esc(c.id)}">Historial</button> <button class="management-link" data-client-edit="${esc(c.id)}">Editar</button> <button class="management-link danger" data-client-delete="${esc(c.id)}">Eliminar</button></td></tr>`).join('')}</tbody></table>`;
 }
