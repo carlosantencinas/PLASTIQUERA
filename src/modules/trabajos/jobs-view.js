@@ -452,7 +452,9 @@ export function renderJobsView(container) {
   const materialPrice = form.elements.precioKg;
   const filamentRoot = container.querySelector('#jobFilaments');
   const materialHelp = container.querySelector('#jobMaterialHelp');
-  const historyFilters = { trabajo:'', estado:'', fecha:'', filamento:'', precio:'', pagado:'', saldo:'' };\n  const productSelect=form.elements.productoId;\n  const variantSelect=form.elements.variantId;\n  function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }\n  productSelect.addEventListener('change',()=>refreshJobVariants());
+  const historyFilters = { trabajo:'', estado:'', fecha:'', filamento:'', precio:'', pagado:'', saldo:'' };
+  const productSelect=form.elements.productoId;\n  const variantSelect=form.elements.variantId;\n  function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }
+  productSelect.addEventListener('change',()=>refreshJobVariants());
 
   function filamentRowMarkup(row = {}) {
     const options = ['<option value="manual">Costo manual / sin descuento</option>', ...inventoryState.materials
@@ -560,7 +562,10 @@ export function renderJobsView(container) {
   function reset() {
     editingId = null;
     form.reset();
-    form.elements.fecha.value = dateInput(Date.now());\n    form.elements.fechaEntrega.value = '';\n    form.elements.estadoPedido.value = 'recibido';\n    productSelect.value = ''; refreshJobVariants();
+    form.elements.fecha.value = dateInput(Date.now());
+    form.elements.fechaEntrega.value = '';
+    form.elements.estadoPedido.value = 'recibido';
+    productSelect.value = ''; refreshJobVariants();
     const settings = appState.settings || {};
     form.elements.precioKwh.value = String(settings.precioKwh ?? 0.70);
     form.elements.tipoImpresora.value = 'Anycubic Kobra X (FDM multicolor)';
@@ -794,7 +799,8 @@ export function renderJobsView(container) {
           form.elements[key].value = key === 'fecha' ? dateInput(value) : value;
         }
       });
-      productSelect.value=job.data.productoId||''; refreshJobVariants(job.data.variantId||'');\n      if(job.data.fechaEntrega)form.elements.fechaEntrega.value=dateInput(job.data.fechaEntrega);\n      form.elements.estadoPedido.value=job.data.estadoPedido||'recibido';\n      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
+      productSelect.value=job.data.productoId||''; refreshJobVariants(job.data.variantId||'');\n      if(job.data.fechaEntrega)form.elements.fechaEntrega.value=dateInput(job.data.fechaEntrega);
+      form.elements.estadoPedido.value=job.data.estadoPedido||'recibido';\n      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
         ? job.data.materiales.map(item => ({ ...item, precioGramo: item.precioGramo ?? (Number(job.data.precioKg || 0) / 1000) }))
         : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos, color: '', precioGramo: Number(job.data.precioKg || 0) / 1000 }]);
       container.querySelector('#jobFormTitle').textContent = 'Editar trabajo';
