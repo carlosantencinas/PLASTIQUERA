@@ -238,10 +238,11 @@ function clients() {
 function sales() {
   return `<div class="management-grid">
     <form class="management-card" id="sale-form"><h3>Registrar venta</h3>
-      <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
+      <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <div id="sale-product-preview" class="sale-product-preview" hidden></div>
-      <label class="management-field">Trabajo / lote de origen (opcional)<select name="jobId" id="sale-job"><option value="">Venta desde stock general</option></select><small class="management-help">Si eliges el trabajo, la venta quedará vinculada a su pedido y a su variante.</small></label>\n      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
-      <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${appState.clients.map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
+      <input type="hidden" name="jobId" id="sale-job-id">
+      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
+      <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${[...appState.clients].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Monto (Bs)<input name="monto" type="number" min="0.01" step="0.01" required></label></div>
       <div class="management-form-row"><label class="management-field">Fecha<input name="fecha" type="date" value="${dateValue()}"></label><label class="management-field">Método de pago<select name="metodoPago"><option>Efectivo</option><option>QR</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></label></div>
       <label class="management-field">Vendido por<input name="vendidoPor"></label><label class="management-field">Notas<textarea name="notas" rows="2"></textarea></label>
@@ -254,9 +255,9 @@ function sales() {
 function consignments() {
   return `<div class="management-grid">
     <form class="management-card" id="consignment-form"><h3>Registrar entrega a tienda</h3>
-      <label class="management-field">Tienda<input name="tienda" list="management-stores" required><datalist id="management-stores">${appState.clients.filter(c=>c.tipo==='Tienda').map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
+      <label class="management-field">Tienda<input name="tienda" list="management-stores" required><datalist id="management-stores">${[...appState.clients].filter(c=>c.tipo==='Tienda').sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <label class="management-field">Contacto<input name="contacto"></label>
-      <label class="management-field">Producto<select name="productoId" id="cons-product"><option value="">Producto libre / sin código</option>${appState.products.map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
+      <label class="management-field">Producto<select name="productoId" id="cons-product"><option value="">Producto libre / sin código</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <label class="management-field">Variante<select name="variantId" id="cons-variant"><option value="">Selecciona producto primero</option></select></label>
       <label class="management-field">Descripción libre<input name="productoLibre" placeholder="Descripción si no hay producto"></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Precio por unidad (Bs)<input name="precioUnitario" type="number" min="0.01" step="0.01" required></label></div>
@@ -270,7 +271,7 @@ function consignments() {
 }
 
 function renderSellableProductsTable(root) {
-  const availableProducts = appState.products.map(product => {
+  const availableProducts = [...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(product => {
     const stock = stockFor(product.id);
     const relatedJobs = jobIdsFor(product.id).sort((a,b) =>
       Number(b.updatedAt || b.createdAt || b.data?.fecha || 0) - Number(a.updatedAt || a.createdAt || a.data?.fecha || 0)
@@ -350,7 +351,7 @@ function renderCompletedJobs(root, query='') {
       </div>
       <div class="production-job-link">
         <label>Producto<select data-existing-product="${esc(job.id)}">
-          <option value="">Sin clasificar / asignar producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${product?.id===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}
+          <option value="">Sin clasificar / asignar producto</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}" ${product?.id===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}
         </select></label>
         <label>Variante<select data-existing-variant="${esc(job.id)}" ${!variants.length?'disabled':''}>
           <option value="">${variants.length?'Sin variante':'Este producto no tiene variantes'}</option>${variants.map(v=>'<option value="'+esc(v.id)+'" '+(job.data.variantId===v.id?'selected':'')+'>'+esc(v.nombre)+' · '+esc(v.codigo)+'</option>').join('')}
@@ -442,8 +443,9 @@ function renderProductsTable(root, filters = {}) {
     return false;
   };
   const unassigned=completed.filter(job=>!hasValidProductLink(job)&&jobMatches(job,null));
+  products.sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
   const cards=products.map(p=>{
-    const st=stockFor(p.id),vs=getProductVariants(p),productBarcode=barcodeImageSource(p.codigo),linked=appState.jobs.filter(j=>j.data?.productoId===p.id&&jobMatches(j,p)),publishedJobs=linked.filter(j=>j.data?.catalogoPublicado===true).length,publishButtonLabel=linked.length>0&&publishedJobs===linked.length?'Ya publicado':publishedJobs>0?`Publicar trabajos (${publishedJobs}/${linked.length})`:'Publicar trabajos';
+    const st=stockFor(p.id),vs=getProductVariants(p),productBarcode=barcodeImageSource(p.codigo),linked=appState.jobs.filter(j=>j.data?.productoId===p.id&&jobMatches(j,p)).sort((a,b)=>Number(b.createdAt||b.updatedAt||b.data?.fecha||0)-Number(a.createdAt||a.updatedAt||a.data?.fecha||0)),publishedJobs=linked.filter(j=>j.data?.catalogoPublicado===true).length,publishButtonLabel=linked.length>0&&publishedJobs===linked.length?'Ya publicado':publishedJobs>0?`Publicar trabajos (${publishedJobs}/${linked.length})`:'Publicar trabajos';
     const jobRows=linked.map(j=>{
       const qty=pieces(j),sold=appState.sales.filter(x=>x.jobId===j.id).reduce((n,x)=>n+Number(x.cantidad||1),0),available=Math.max(0,qty-sold),variant=vs.find(v=>v.id===j.data?.variantId),jobStatus=j.data?.estadoTrabajo||'realizado',statusLabel=jobStatus==='realizado'?'Realizado':jobStatus==='pendiente'?'Pendiente':'Cotización';
       return `<article class="catalog-dashboard-job"><div class="catalog-dashboard-job-title"><b>${esc(j.data?.nombre||p.nombre)}</b><span class="catalog-job-status status-${esc(jobStatus)}">${statusLabel}</span></div><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small>
@@ -463,7 +465,7 @@ function renderProductsTable(root, filters = {}) {
     <details class="catalog-dashboard-details"><summary>Variantes y códigos (${vs.length})</summary><div class="catalog-dashboard-variants">${variantRows||'<p class="management-empty">Todavía no hay variantes.</p>'}</div></details>
     ${jobRows?`<details class="catalog-dashboard-details"><summary>Trabajos asociados (${linked.length})</summary><div class="catalog-dashboard-jobs">${jobRows}</div></details>`:'<p class="catalog-dashboard-no-jobs">Todavía no hay trabajos asociados.</p>'}</article>`;
   }).join('');
-  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${appState.products.map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC')}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
+  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC')}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
   root.innerHTML=`<div class="catalog-dashboard-grid">${cards||'<p class="management-empty">No hay productos que coincidan con esos filtros.</p>'}</div>${loose?`<section class="catalog-unassigned-section"><h4>Casos especiales · trabajos sin producto (${loose.length})</h4><div class="catalog-unassigned-grid">${loose}</div></section>`:''}`;
 }
 
@@ -471,12 +473,12 @@ function renderAssignments(root) {
   if (!appState.jobs.length) { root.innerHTML='<p class="management-empty">Registra primero un trabajo para poder asignarlo.</p>'; return; }
   root.innerHTML=appState.jobs.map(j=>{
     const selected=j.data.productoId||'';
-    return `<label class="assignment-row"><span><b>${esc(j.data.nombre)}</b><small>${esc(j.data.cliente||'Sin cliente')} · ${pieces(j)} piezas vendibles</small></span><select data-job-product="${esc(j.id)}"><option value="">Sin producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${selected===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>`;
+    return `<label class="assignment-row"><span><b>${esc(j.data.nombre)}</b><small>${esc(j.data.cliente||'Sin cliente')} · ${pieces(j)} piezas vendibles</small></span><select data-job-product="${esc(j.id)}"><option value="">Sin producto</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}" ${selected===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>`;
   }).join('')+'<button class="management-button" id="save-assignments">Guardar asignaciones</button>';
 }
 function renderClientsTable(root, query='') {
   const q=query.toLowerCase();
-  const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q));
+  const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
   if(!rows.length){root.innerHTML='<p class="management-empty">No hay clientes o tiendas que coincidan.</p>';return;}
   root.innerHTML=`<table class="management-table"><thead><tr><th>Tipo</th><th>Nombre</th><th>Teléfono</th><th>Contacto</th><th>Dirección</th><th></th></tr></thead><tbody>${rows.map(c=>`<tr><td>${esc(c.tipo)}</td><td><b>${esc(c.nombre)}</b><small>${esc(c.notas)}</small></td><td>${esc(c.telefono)}</td><td>${esc(c.contacto)}</td><td>${esc(c.direccion)}</td><td><button class="management-link" data-client-history="${esc(c.id)}">Historial</button> <button class="management-link" data-client-edit="${esc(c.id)}">Editar</button> <button class="management-link danger" data-client-delete="${esc(c.id)}">Eliminar</button></td></tr>`).join('')}</tbody></table>`;
 }
@@ -1089,7 +1091,10 @@ function attachClients(root) {
   });
 }
 function attachSales(root) {
-  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId, jobSel=form.elements.jobId;
+  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId, jobIdInput=form.elements.jobId;
+  let selectedJobId=pendingSaleJobId||null;
+  let editingOriginalProductId=null;
+  let saleAmountEdited=false;
   const preview=root.querySelector('#sale-product-preview');
   let editingSaleId=null;
   const submitButton=form.querySelector('button[type="submit"]');
@@ -1097,26 +1102,32 @@ function attachSales(root) {
   const refreshSaleProduct=()=>{
     const product=getProduct(prodSel.value);
     const variants=getProductVariants(product);
+    const previousVariant=variantSel.value;
     variantSel.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.nombre)+' · '+esc(v.codigo)+'</option>').join('');
-    variantSel.required=variants.length>0;
-    const relatedJobs=product?appState.jobs.filter(item=>item.data?.productoId===product.id&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)):[];
-    const selectedJob=jobSel.value;
-    jobSel.innerHTML='<option value="">Venta desde stock general</option>'+relatedJobs.map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);const available=Math.max(0,pieces(item)-sold);return '<option value="'+esc(item.id)+'">'+esc(item.data?.nombre||'Trabajo')+' · '+available+' disponibles</option>';}).join('');
-    if(selectedJob&&relatedJobs.some(item=>item.id===selectedJob))jobSel.value=selectedJob;
+    if(previousVariant&&variants.some(v=>v.id===previousVariant))variantSel.value=previousVariant;else if(variants.length===1)variantSel.value=variants[0].id;
+    const qty=Math.max(1,Math.floor(Number(form.elements.cantidad.value||1)));
+    const sameProductEdit=Boolean(editingSaleId&&editingOriginalProductId===product?.id);
+    const existingSale=sameProductEdit?appState.sales.find(s=>s.id===editingSaleId):null;
+    const candidates=product?appState.jobs.filter(item=>item.data?.productoId===product.id&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')).sort((a,b)=>Number(b.createdAt||b.updatedAt||b.data?.fecha||0)-Number(a.createdAt||a.updatedAt||a.data?.fecha||0)).map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);return {item,available:Math.max(0,pieces(item)-sold)};}).filter(x=>x.available>0):[];
+    let chosen=null;
+    if(existingSale)chosen=existingSale.jobId?candidates.find(x=>x.item.id===existingSale.jobId)?.item||appState.jobs.find(x=>x.id===existingSale.jobId):null;
+    else if(selectedJobId)chosen=candidates.find(x=>x.item.id===selectedJobId)?.item||appState.jobs.find(x=>x.id===selectedJobId&&x.data?.productoId===product?.id)||null;
+    else {const variant=variantSel.value;const matching=variant?candidates.filter(x=>x.item.data?.variantId===variant):candidates;chosen=(matching.find(x=>x.available>=qty)||matching[0])?.item||null;}
+    if(chosen?.data?.variantId&&variants.some(v=>v.id===chosen.data.variantId)&&!variantSel.value)variantSel.value=chosen.data.variantId;
+    if(chosen&&variantSel.value&&chosen.data?.variantId&&chosen.data.variantId!==variantSel.value){const matching=candidates.filter(x=>x.item.data?.variantId===variantSel.value);chosen=(matching.find(x=>x.available>=qty)||matching[0])?.item||null;}
+    selectedJobId=chosen?.id||null;jobIdInput.value=selectedJobId||'';
     if(product){
-      preview.hidden=false;
-      preview.innerHTML=(product.imageUrl?'<img src="'+esc(product.imageUrl)+'" alt="'+esc(product.nombre)+'">':'<div class="sale-product-no-image">Sin fotografía</div>')+'<div><b>'+esc(product.nombre)+'</b><small>'+esc(product.codigo)+'</small><span>'+stockFor(product.id).available+' unidades disponibles</span></div>';
-      const latestJob=jobIdsFor(product.id).sort((a,b)=>Number(b.updatedAt||b.createdAt||b.data?.fecha||0)-Number(a.updatedAt||a.createdAt||a.data?.fecha||0))[0];
-      const unit=latestJob?Number(latestJob.calc?.precioUnitario||latestJob.calc?.precioVenta||0):0;
-      if(unit>0&&!form.elements.monto.value)form.elements.monto.value=unit.toFixed(2);
-      root.querySelector('#sale-stock-help').textContent='Stock disponible: '+stockFor(product.id).available+' unidades. La venta descontará automáticamente la cantidad registrada.';
-    }else{
-      preview.hidden=true;preview.innerHTML='';
-      root.querySelector('#sale-stock-help').textContent='Selecciona un producto para consultar su fotografía, variantes y existencias disponibles.';
-    }
+      preview.hidden=false;const stock=stockFor(product.id);const lot=candidates.find(x=>x.item.id===selectedJobId);const lotAvailable=lot?.available??stock.available;
+      preview.innerHTML=(product.imageUrl?'<img src="'+esc(product.imageUrl)+'" alt="'+esc(product.nombre)+'">':'<div class="sale-product-no-image">Sin fotografía</div>')+'<div><b>'+esc(product.nombre)+'</b><small>'+esc(product.codigo)+'</small><span>'+stock.available+' unidades disponibles en total</span>'+(chosen?'<small>Lote asignado automáticamente: '+esc(chosen.data?.nombre||'Trabajo')+' · '+lotAvailable+' disponibles</small>':'<small>Sin lote de producción disponible; se validará el stock general.</small>')+'</div>';
+      const unit=chosen?Number(chosen.calc?.precioUnitario||((Number(chosen.data?.piezasVendibles||1)>1)?Number(chosen.calc?.precioVenta||0)/Math.max(1,Number(chosen.data?.piezasVendibles||1)):Number(chosen.calc?.precioVenta||0))):0;
+      if(unit>0&&!saleAmountEdited)form.elements.monto.value=(unit*qty).toFixed(2);
+      root.querySelector('#sale-stock-help').textContent=chosen?'Lote asignado automáticamente según variante y disponibilidad: '+lotAvailable+' unidades. No necesitas elegir el trabajo manualmente.':'Stock general disponible: '+stock.available+' unidades. La venta se validará contra las existencias del producto.';
+    }else{preview.hidden=true;preview.innerHTML='';selectedJobId=null;jobIdInput.value='';root.querySelector('#sale-stock-help').textContent='Selecciona un producto para consultar su fotografía, variantes y existencias disponibles.';}
   };
-  prodSel.addEventListener('change',()=>{jobSel.value='';form.elements.monto.value='';refreshSaleProduct();});
-  jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;if(selected){const unit=Number(selected.calc?.precioUnitario||selected.calc?.precioVenta||0);const quantity=Math.max(1,Number(form.elements.cantidad.value||1));if(unit>0)form.elements.monto.value=(unit*quantity).toFixed(2);}});
+  prodSel.addEventListener('change',()=>{selectedJobId=null;saleAmountEdited=false;form.elements.monto.value='';refreshSaleProduct();});
+  variantSel.addEventListener('change',()=>{if(!editingSaleId){selectedJobId=null;saleAmountEdited=false;}refreshSaleProduct();});
+  form.elements.monto.addEventListener('input',()=>{saleAmountEdited=true;});
+  form.elements.cantidad.addEventListener('input',()=>{if(!editingSaleId){selectedJobId=null;refreshSaleProduct();}});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const qty=Math.floor(Number(d.cantidad)), amount=Number(d.monto);
@@ -1162,16 +1173,13 @@ function attachSales(root) {
     }
   });
   if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}
-  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;refreshSaleProduct();jobSel.value=linked.id;jobSel.dispatchEvent(new Event('change'));}}
+  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;selectedJobId=linked.id;refreshSaleProduct();}}
   root.querySelector('#sales-table').addEventListener('click',e=>{
     const edit=e.target.closest('[data-sale-edit]');
     if(edit){
       const sale=appState.sales.find(item=>item.id===edit.dataset.saleEdit);if(!sale)return;
-      editingSaleId=sale.id;
-      prodSel.value=sale.productoId||'';
-      refreshSaleProduct();
-      variantSel.value=sale.variantId||'';
-      jobSel.value=sale.jobId||'';
+      editingSaleId=sale.id;editingOriginalProductId=sale.productoId||null;selectedJobId=sale.jobId||null;saleAmountEdited=true;
+      prodSel.value=sale.productoId||'';refreshSaleProduct();variantSel.value=sale.variantId||'';refreshSaleProduct();
       form.elements.cliente.value=sale.cliente||'';
       form.elements.cantidad.value=Number(sale.cantidad||1);
       form.elements.monto.value=Number(sale.monto||0).toFixed(2);
