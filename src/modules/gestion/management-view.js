@@ -242,7 +242,7 @@ function sales() {
       <div id="sale-product-preview" class="sale-product-preview" hidden></div>
       <input type="hidden" name="jobId" id="sale-job-id">
       <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
-      <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${appState.clients.map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
+      <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${[...appState.clients].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Monto (Bs)<input name="monto" type="number" min="0.01" step="0.01" required></label></div>
       <div class="management-form-row"><label class="management-field">Fecha<input name="fecha" type="date" value="${dateValue()}"></label><label class="management-field">Método de pago<select name="metodoPago"><option>Efectivo</option><option>QR</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></label></div>
       <label class="management-field">Vendido por<input name="vendidoPor"></label><label class="management-field">Notas<textarea name="notas" rows="2"></textarea></label>
@@ -255,7 +255,7 @@ function sales() {
 function consignments() {
   return `<div class="management-grid">
     <form class="management-card" id="consignment-form"><h3>Registrar entrega a tienda</h3>
-      <label class="management-field">Tienda<input name="tienda" list="management-stores" required><datalist id="management-stores">${appState.clients.filter(c=>c.tipo==='Tienda').map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
+      <label class="management-field">Tienda<input name="tienda" list="management-stores" required><datalist id="management-stores">${[...appState.clients].filter(c=>c.tipo==='Tienda').sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <label class="management-field">Contacto<input name="contacto"></label>
       <label class="management-field">Producto<select name="productoId" id="cons-product"><option value="">Producto libre / sin código</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <label class="management-field">Variante<select name="variantId" id="cons-variant"><option value="">Selecciona producto primero</option></select></label>
@@ -1127,7 +1127,7 @@ function attachSales(root) {
   prodSel.addEventListener('change',()=>{selectedJobId=null;saleAmountEdited=false;form.elements.monto.value='';refreshSaleProduct();});
   variantSel.addEventListener('change',()=>{if(!editingSaleId){selectedJobId=null;saleAmountEdited=false;}refreshSaleProduct();});
   form.elements.monto.addEventListener('input',()=>{saleAmountEdited=true;});
-  form.elements.cantidad.addEventListener('input',()=>{if(!editingSaleId)refreshSaleProduct();});
+  form.elements.cantidad.addEventListener('input',()=>{if(!editingSaleId){selectedJobId=null;refreshSaleProduct();}});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const qty=Math.floor(Number(d.cantidad)), amount=Number(d.monto);
