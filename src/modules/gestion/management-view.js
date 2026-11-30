@@ -1,4 +1,5 @@
 import JsBarcode from 'jsbarcode';
+import { getMostUsedFilament, filamentColorCode, buildProductCode } from '../../calculations/product-codes.js';
 import { uploadProductImage } from '../../services/product-images.js';
 import { appState, saveAppState, exportBackup, importBackup, makeId, DEFAULT_SETTINGS } from '../../services/app-store.js';
 import { inventoryState, applyProductionBatchMaterials, reverseProductionBatchMaterials } from '../../services/inventory-store.js';
@@ -299,13 +300,12 @@ const PRODUCT_TYPES = [
   ['PER','Personalizados'],['MIN','Miniaturas y figuras'],['ACC','Accesorios'],
   ['HOG','Hogar y organización'],['PRO','Prototipos'],
 ];
-function nextProductCode(prefix) {
-  const pattern = new RegExp('^AM3D-' + prefix + '-(\\d+)$','i');
-  const max = appState.products.reduce((highest, product) => {
-    const match = String(product.codigo || '').match(pattern);
-    return match ? Math.max(highest, Number(match[1])) : highest;
-  }, 0);
-  return 'AM3D-' + prefix + '-' + String(max + 1).padStart(4,'0');
+function defaultFilamentMaterial() {
+  return getMostUsedFilament(inventoryState.materials, inventoryState.jobMovements);
+}
+function nextProductCode(prefix, colorCode = null) {
+  const material = defaultFilamentMaterial();
+  return buildProductCode(prefix, colorCode || filamentColorCode(material), appState.products);
 }
 function nextVariantCode(product, name) {
   const suffix = String(name || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
@@ -586,12 +586,20 @@ function openProductDialog(root, product=null) {
   dialog.className='management-form-dialog product-edit-dialog';
   const typeOptions=PRODUCT_TYPES.map(([value,label])=>`<option value="${value}" ${(product?.tipo||'ACC')===value?'selected':''}>${label}</option>`).join('');
   const initialType=product?.tipo||'ACC';
-  const initialCode=product?.codigo||nextProductCode(initialType);
+  const suggestedFilament=defaultFilamentMaterial();
+  const initialFilamentId=product?.colorPrincipalMaterialId||suggestedFilament?.id||'';
+  const initialFilament=inventoryState.materials.find(item=>item.id===initialFilamentId)||null;
+  const filamentOptions=`<option value="">Sin color principal definido</option>`+inventoryState.materials
+    .filter(item=>item.categoria==='Filamento')
+    .sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'))
+    .map(item=>`<option value="${esc(item.id)}" data-color-code="${esc(filamentColorCode(item))}" ${item.id===initialFilamentId?'selected':''}>${esc(item.nombre)} · ${esc(filamentColorCode(item))}</option>`).join('');
+  const initialCode=product?.codigo||nextProductCode(initialType,filamentColorCode(initialFilament));
   dialog.innerHTML=`<form method="dialog" class="management-dialog-form" id="product-dialog-form">
     <div class="management-dialog-heading"><div><p class="eyebrow">CATÁLOGO DE PRODUCTOS</p><h3>${editing?'Editar producto':'Crear producto'}</h3><p>${editing?'Actualiza los datos del producto. Los trabajos y ventas vinculados se conservarán.':'El código se genera automáticamente según el tipo y puedes modificarlo antes de guardar.'}</p></div><button type="button" class="management-dialog-close" aria-label="Cerrar" data-dialog-close>×</button></div>
     <label class="management-field">Tipo de producto<select name="tipo" required>${typeOptions}</select></label>
     <label class="management-field">Nombre del producto<input name="nombre" required maxlength="120" value="${esc(product?.nombre||'')}" placeholder="Ej. Soporte para celular"></label>
-    <label class="management-field">Código del producto<div class="management-code-field"><input name="codigo" required maxlength="60" value="${esc(initialCode)}"><button type="button" class="management-button secondary" data-regenerate-code>Generar</button></div><small>Debe ser único en todo el catálogo, incluidas las variantes.</small></label>
+    <label class="management-field">Color principal del filamento<select name="filamentoPrincipal">${filamentOptions}</select><small>Se propone el filamento con mayor consumo registrado. Puedes elegir otro; el color se incorpora al código del producto.</small></label>
+    <label class="management-field">Código del producto<div class="management-code-field"><input name="codigo" required maxlength="80" value="${esc(initialCode)}"><button type="button" class="management-button secondary" data-regenerate-code>Generar</button></div><small>Formato recomendado: AM3D-TIPO-COLOR-0001. Los guiones separan los segmentos para facilitar la lectura del código de barras.</small></label>
     <section class="product-gallery-editor">
       <div class="product-gallery-heading"><div><b>Fotografías del producto</b><small>Hasta 5 imágenes. La principal aparecerá en el catálogo.</small></div><strong data-image-count>0/5</strong></div>
       <label class="management-field product-gallery-upload">Añadir fotografías<input name="imagenes" type="file" accept="image/*" multiple><small>Se optimizan sin deformarse: máximo 1080 × 1920 px, proporción original y calidad JPEG 90 %. Recomendado: fotos verticales tipo iPhone.</small></label>
@@ -685,8 +693,11 @@ function openProductDialog(root, product=null) {
   renderImages();
   dialog.addEventListener('close',()=>{imagesDraft.forEach(revokePreview);dialog.remove();});
   const codeInput=form.elements.codigo;
-  const regenerate=()=>{codeInput.value=nextProductCode(form.elements.tipo.value);};
-  form.elements.tipo.addEventListener('change',()=>{if(!editing||codeInput.dataset.manual!=='true')regenerate();});
+  const filamentSelect=form.elements.filamentoPrincipal;
+  const selectedColorCode=()=>filamentSelect.selectedOptions[0]?.dataset.colorCode||'SIN';
+  const regenerate=()=>{codeInput.value=nextProductCode(form.elements.tipo.value,selectedColorCode());};
+  form.elements.tipo.addEventListener('change',()=>{if(codeInput.dataset.manual!=='true')regenerate();});
+  filamentSelect.addEventListener('change',()=>{if(codeInput.dataset.manual!=='true')regenerate();});
   codeInput.addEventListener('input',()=>{codeInput.dataset.manual='true';});
   dialog.querySelector('[data-regenerate-code]').addEventListener('click',()=>{codeInput.dataset.manual='false';regenerate();});
   dialog.querySelectorAll('[data-dialog-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
@@ -706,7 +717,16 @@ function openProductDialog(root, product=null) {
     if(publishToCatalog&&!imagesDraft.length){error.textContent='Para publicar el producto, primero añade al menos una fotografía.';error.hidden=false;return;}
     if(catalogPriceText!==''&&(!Number.isFinite(catalogPrice)||catalogPrice<0)){error.textContent='El precio de venta debe ser un número igual o mayor que cero.';error.hidden=false;return;}
     const record=product||{id:makeId('prod'),createdAt:Date.now()};
-    Object.assign(record,{codigo:code,tipo:type,nombre:name,notas:String(data.notas||'').trim(),descripcionCatalogo:String(data.descripcionCatalogo||'').trim(),precioVenta:catalogPrice,publicadoCatalogo:publishToCatalog});
+    const selectedFilament=inventoryState.materials.find(item=>item.id===String(data.filamentoPrincipal||''))||null;
+    Object.assign(record,{
+      codigo:code,tipo:type,nombre:name,
+      colorPrincipalMaterialId:selectedFilament?.id||'',
+      colorPrincipalNombre:selectedFilament?.nombre||'',
+      colorPrincipalHex:selectedFilament?.colorHex||'',
+      colorPrincipalCodigo:filamentColorCode(selectedFilament),
+      notas:String(data.notas||'').trim(),descripcionCatalogo:String(data.descripcionCatalogo||'').trim(),
+      precioVenta:catalogPrice,publicadoCatalogo:publishToCatalog
+    });
     if(!product)appState.products.push(record);
     const submit=form.querySelector('[type="submit"]');submit.disabled=true;submit.textContent='Guardando…';
     try{
@@ -1002,7 +1022,10 @@ function attachProducts(root) {
       if(!isProductCodeAvailable(code,appState.products,{kind:'product'})){alert('El código '+code+' ya está utilizado.');return;}
       const previousProductId=job.data.productoId??null;
       const previousVariantId=job.data.variantId??null;
-      const product={id:makeId('prod'),codigo:code,tipo:type,nombre:name,notas:'',createdAt:Date.now()};
+      const primaryFilament=defaultFilamentMaterial();
+      const product={id:makeId('prod'),codigo:code,tipo:type,nombre:name,notas:'',
+        colorPrincipalMaterialId:primaryFilament?.id||'',colorPrincipalNombre:primaryFilament?.nombre||'',
+        colorPrincipalHex:primaryFilament?.colorHex||'',colorPrincipalCodigo:filamentColorCode(primaryFilament),createdAt:Date.now()};
       create.disabled=true;
       appState.products.push(product);
       job.data.productoId=product.id;
