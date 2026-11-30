@@ -919,7 +919,7 @@ function attachProducts(root) {
     const type=e.target.closest('[data-new-type]');
     if(type){
       const codeField=root.querySelector('[data-new-code="'+type.dataset.newType+'"]');
-      if(codeField)codeField.value=nextProductCode(type.value);
+      if(codeField)codeField.value=nextProductCode(type.value,filamentColorCode(defaultFilamentMaterial(type.dataset.newType)));
     }
   });
   root.querySelector('#products-table').addEventListener('click',async e=>{
