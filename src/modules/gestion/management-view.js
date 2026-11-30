@@ -1,4 +1,5 @@
 import JsBarcode from 'jsbarcode';
+import { getMostUsedFilament, filamentColorCode, buildProductCode } from '../../calculations/product-codes.js';
 import { uploadProductImage } from '../../services/product-images.js';
 import { appState, saveAppState, exportBackup, importBackup, makeId, DEFAULT_SETTINGS } from '../../services/app-store.js';
 import { inventoryState, applyProductionBatchMaterials, reverseProductionBatchMaterials } from '../../services/inventory-store.js';
@@ -299,13 +300,16 @@ const PRODUCT_TYPES = [
   ['PER','Personalizados'],['MIN','Miniaturas y figuras'],['ACC','Accesorios'],
   ['HOG','Hogar y organización'],['PRO','Prototipos'],
 ];
-function nextProductCode(prefix) {
-  const pattern = new RegExp('^AM3D-' + prefix + '-(\\d+)$','i');
-  const max = appState.products.reduce((highest, product) => {
-    const match = String(product.codigo || '').match(pattern);
-    return match ? Math.max(highest, Number(match[1])) : highest;
-  }, 0);
-  return 'AM3D-' + prefix + '-' + String(max + 1).padStart(4,'0');
+function defaultFilamentMaterial(jobId = null) {
+  const scopedMovements = jobId
+    ? inventoryState.jobMovements.filter(movement => movement.jobId === jobId)
+    : [];
+  const movements = scopedMovements.length ? scopedMovements : inventoryState.jobMovements;
+  return getMostUsedFilament(inventoryState.materials, movements);
+}
+function nextProductCode(prefix, colorCode = null) {
+  const material = defaultFilamentMaterial();
+  return buildProductCode(prefix, colorCode || filamentColorCode(material), appState.products);
 }
 function nextVariantCode(product, name) {
   const suffix = String(name || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
@@ -364,7 +368,7 @@ function renderCompletedJobs(root, query='') {
         <details class="production-new-product"><summary>Crear producto nuevo desde este trabajo</summary><div class="production-new-fields">
           <input data-new-name="${esc(job.id)}" value="${esc(job.data.nombre)}" aria-label="Nombre del producto" placeholder="Nombre del producto">
           <select data-new-type="${esc(job.id)}" aria-label="Tipo de producto">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}" ${prefix===code?'selected':''}>${label}</option>`).join('')}</select>
-          <input data-new-code="${esc(job.id)}" value="${nextProductCode(prefix)}" aria-label="Código del producto">
+          <input data-new-code="${esc(job.id)}" value="${nextProductCode(prefix,filamentColorCode(defaultFilamentMaterial(job.id)))}" aria-label="Código del producto">
           <button type="button" class="management-button" data-create-assign="${esc(job.id)}">Crear y asignar</button>
         </div></details>
       </div>
@@ -465,7 +469,7 @@ function renderProductsTable(root, filters = {}) {
     <details class="catalog-dashboard-details"><summary>Variantes y códigos (${vs.length})</summary><div class="catalog-dashboard-variants">${variantRows||'<p class="management-empty">Todavía no hay variantes.</p>'}</div></details>
     ${jobRows?`<details class="catalog-dashboard-details"><summary>Trabajos asociados (${linked.length})</summary><div class="catalog-dashboard-jobs">${jobRows}</div></details>`:'<p class="catalog-dashboard-no-jobs">Todavía no hay trabajos asociados.</p>'}</article>`;
   }).join('');
-  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC')}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
+  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC',filamentColorCode(defaultFilamentMaterial(j.id)))}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
   root.innerHTML=`<div class="catalog-dashboard-grid">${cards||'<p class="management-empty">No hay productos que coincidan con esos filtros.</p>'}</div>${loose?`<section class="catalog-unassigned-section"><h4>Casos especiales · trabajos sin producto (${loose.length})</h4><div class="catalog-unassigned-grid">${loose}</div></section>`:''}`;
 }
 
@@ -586,12 +590,24 @@ function openProductDialog(root, product=null) {
   dialog.className='management-form-dialog product-edit-dialog';
   const typeOptions=PRODUCT_TYPES.map(([value,label])=>`<option value="${value}" ${(product?.tipo||'ACC')===value?'selected':''}>${label}</option>`).join('');
   const initialType=product?.tipo||'ACC';
-  const initialCode=product?.codigo||nextProductCode(initialType);
+  const productJobIds=new Set(product?jobIdsFor(product.id).map(job=>job.id):[]);
+  const productMovements=product?inventoryState.jobMovements.filter(movement=>productJobIds.has(movement.jobId)):[];
+  const suggestedFilament=productMovements.length
+    ?getMostUsedFilament(inventoryState.materials,productMovements)
+    :defaultFilamentMaterial();
+  const initialFilamentId=product?.colorPrincipalMaterialId||suggestedFilament?.id||'';
+  const initialFilament=inventoryState.materials.find(item=>item.id===initialFilamentId)||null;
+  const filamentOptions=`<option value="">Sin color principal definido</option>`+inventoryState.materials
+    .filter(item=>item.categoria==='Filamento')
+    .sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'))
+    .map(item=>`<option value="${esc(item.id)}" data-color-code="${esc(filamentColorCode(item))}" ${item.id===initialFilamentId?'selected':''}>${esc(item.nombre)} · ${esc(filamentColorCode(item))}</option>`).join('');
+  const initialCode=product?.codigo||nextProductCode(initialType,filamentColorCode(initialFilament));
   dialog.innerHTML=`<form method="dialog" class="management-dialog-form" id="product-dialog-form">
     <div class="management-dialog-heading"><div><p class="eyebrow">CATÁLOGO DE PRODUCTOS</p><h3>${editing?'Editar producto':'Crear producto'}</h3><p>${editing?'Actualiza los datos del producto. Los trabajos y ventas vinculados se conservarán.':'El código se genera automáticamente según el tipo y puedes modificarlo antes de guardar.'}</p></div><button type="button" class="management-dialog-close" aria-label="Cerrar" data-dialog-close>×</button></div>
     <label class="management-field">Tipo de producto<select name="tipo" required>${typeOptions}</select></label>
     <label class="management-field">Nombre del producto<input name="nombre" required maxlength="120" value="${esc(product?.nombre||'')}" placeholder="Ej. Soporte para celular"></label>
-    <label class="management-field">Código del producto<div class="management-code-field"><input name="codigo" required maxlength="60" value="${esc(initialCode)}"><button type="button" class="management-button secondary" data-regenerate-code>Generar</button></div><small>Debe ser único en todo el catálogo, incluidas las variantes.</small></label>
+    <label class="management-field">Color principal del filamento<select name="filamentoPrincipal">${filamentOptions}</select><small>Se propone el filamento con mayor consumo registrado. Puedes elegir otro; el color se incorpora al código del producto.</small></label>
+    <label class="management-field">Código del producto<div class="management-code-field"><input name="codigo" required maxlength="80" value="${esc(initialCode)}"><button type="button" class="management-button secondary" data-regenerate-code>Generar</button></div><small>Formato recomendado: AM3D-TIPO-COLOR-0001. Los guiones separan los segmentos para facilitar la lectura del código de barras.</small></label>
     <section class="product-gallery-editor">
       <div class="product-gallery-heading"><div><b>Fotografías del producto</b><small>Hasta 5 imágenes. La principal aparecerá en el catálogo.</small></div><strong data-image-count>0/5</strong></div>
       <label class="management-field product-gallery-upload">Añadir fotografías<input name="imagenes" type="file" accept="image/*" multiple><small>Se optimizan sin deformarse: máximo 1080 × 1920 px, proporción original y calidad JPEG 90 %. Recomendado: fotos verticales tipo iPhone.</small></label>
@@ -685,8 +701,11 @@ function openProductDialog(root, product=null) {
   renderImages();
   dialog.addEventListener('close',()=>{imagesDraft.forEach(revokePreview);dialog.remove();});
   const codeInput=form.elements.codigo;
-  const regenerate=()=>{codeInput.value=nextProductCode(form.elements.tipo.value);};
-  form.elements.tipo.addEventListener('change',()=>{if(!editing||codeInput.dataset.manual!=='true')regenerate();});
+  const filamentSelect=form.elements.filamentoPrincipal;
+  const selectedColorCode=()=>filamentSelect.selectedOptions[0]?.dataset.colorCode||'SIN';
+  const regenerate=()=>{codeInput.value=nextProductCode(form.elements.tipo.value,selectedColorCode());};
+  form.elements.tipo.addEventListener('change',()=>{if(codeInput.dataset.manual!=='true')regenerate();});
+  filamentSelect.addEventListener('change',()=>{if(codeInput.dataset.manual!=='true')regenerate();});
   codeInput.addEventListener('input',()=>{codeInput.dataset.manual='true';});
   dialog.querySelector('[data-regenerate-code]').addEventListener('click',()=>{codeInput.dataset.manual='false';regenerate();});
   dialog.querySelectorAll('[data-dialog-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
@@ -697,6 +716,7 @@ function openProductDialog(root, product=null) {
     const name=String(data.nombre||'').trim(), code=String(data.codigo||'').trim(), type=String(data.tipo||'').trim().toUpperCase();
     error.hidden=true;
     if(!name||!code||!PRODUCT_TYPES.some(([value])=>value===type)){error.textContent='Completa el nombre, tipo y código del producto.';error.hidden=false;return;}
+    if((!editing||code!==product.codigo)&&!code.includes('-')){error.textContent='El código debe incluir guiones para separar sus segmentos. Usa el formato AM3D-TIPO-COLOR-0001.';error.hidden=false;return;}
     if(!isProductCodeAvailable(code,appState.products,{productId:product?.id||null,kind:'product'})){error.textContent='Ese código ya está utilizado por otro producto o variante.';error.hidden=false;return;}
     const previous=product?{...product}:null;
     const catalogPriceText=String(data.precioVenta??'').trim();
@@ -706,7 +726,16 @@ function openProductDialog(root, product=null) {
     if(publishToCatalog&&!imagesDraft.length){error.textContent='Para publicar el producto, primero añade al menos una fotografía.';error.hidden=false;return;}
     if(catalogPriceText!==''&&(!Number.isFinite(catalogPrice)||catalogPrice<0)){error.textContent='El precio de venta debe ser un número igual o mayor que cero.';error.hidden=false;return;}
     const record=product||{id:makeId('prod'),createdAt:Date.now()};
-    Object.assign(record,{codigo:code,tipo:type,nombre:name,notas:String(data.notas||'').trim(),descripcionCatalogo:String(data.descripcionCatalogo||'').trim(),precioVenta:catalogPrice,publicadoCatalogo:publishToCatalog});
+    const selectedFilament=inventoryState.materials.find(item=>item.id===String(data.filamentoPrincipal||''))||null;
+    Object.assign(record,{
+      codigo:code,tipo:type,nombre:name,
+      colorPrincipalMaterialId:selectedFilament?.id||'',
+      colorPrincipalNombre:selectedFilament?.nombre||'',
+      colorPrincipalHex:selectedFilament?.colorHex||'',
+      colorPrincipalCodigo:filamentColorCode(selectedFilament),
+      notas:String(data.notas||'').trim(),descripcionCatalogo:String(data.descripcionCatalogo||'').trim(),
+      precioVenta:catalogPrice,publicadoCatalogo:publishToCatalog
+    });
     if(!product)appState.products.push(record);
     const submit=form.querySelector('[type="submit"]');submit.disabled=true;submit.textContent='Guardando…';
     try{
@@ -890,7 +919,7 @@ function attachProducts(root) {
     const type=e.target.closest('[data-new-type]');
     if(type){
       const codeField=root.querySelector('[data-new-code="'+type.dataset.newType+'"]');
-      if(codeField)codeField.value=nextProductCode(type.value);
+      if(codeField)codeField.value=nextProductCode(type.value,filamentColorCode(defaultFilamentMaterial(type.dataset.newType)));
     }
   });
   root.querySelector('#products-table').addEventListener('click',async e=>{
@@ -999,10 +1028,14 @@ function attachProducts(root) {
       const code=String(codeField?.value||'').trim();
       if(!job?.data){alert('No se encontró el trabajo que deseas asignar.');return;}
       if(!name||!code||!PRODUCT_TYPES.some(([value])=>value===type)){alert('Completa un nombre, tipo y código válido.');return;}
+      if(!code.includes('-')){alert('El código debe incluir guiones para separar sus segmentos. Usa el formato AM3D-TIPO-COLOR-0001.');return;}
       if(!isProductCodeAvailable(code,appState.products,{kind:'product'})){alert('El código '+code+' ya está utilizado.');return;}
       const previousProductId=job.data.productoId??null;
       const previousVariantId=job.data.variantId??null;
-      const product={id:makeId('prod'),codigo:code,tipo:type,nombre:name,notas:'',createdAt:Date.now()};
+      const primaryFilament=defaultFilamentMaterial(job.id);
+      const product={id:makeId('prod'),codigo:code,tipo:type,nombre:name,notas:'',
+        colorPrincipalMaterialId:primaryFilament?.id||'',colorPrincipalNombre:primaryFilament?.nombre||'',
+        colorPrincipalHex:primaryFilament?.colorHex||'',colorPrincipalCodigo:filamentColorCode(primaryFilament),createdAt:Date.now()};
       create.disabled=true;
       appState.products.push(product);
       job.data.productoId=product.id;
