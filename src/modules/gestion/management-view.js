@@ -240,7 +240,7 @@ function sales() {
     <form class="management-card" id="sale-form"><h3>Registrar venta</h3>
       <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <div id="sale-product-preview" class="sale-product-preview" hidden></div>
-      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
+      <label class="management-field">Trabajo / lote de origen (opcional)<select name="jobId" id="sale-job"><option value="">Venta desde stock general</option></select><small class="management-help">Si eliges el trabajo, la venta quedará vinculada a su pedido y a su variante.</small></label>\n      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
       <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${appState.clients.map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Monto (Bs)<input name="monto" type="number" min="0.01" step="0.01" required></label></div>
       <div class="management-form-row"><label class="management-field">Fecha<input name="fecha" type="date" value="${dateValue()}"></label><label class="management-field">Método de pago<select name="metodoPago"><option>Efectivo</option><option>QR</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></label></div>
@@ -1089,7 +1089,7 @@ function attachClients(root) {
   });
 }
 function attachSales(root) {
-  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId;
+  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId, jobSel=form.elements.jobId;
   const preview=root.querySelector('#sale-product-preview');
   let editingSaleId=null;
   const submitButton=form.querySelector('button[type="submit"]');
@@ -1099,6 +1099,10 @@ function attachSales(root) {
     const variants=getProductVariants(product);
     variantSel.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.nombre)+' · '+esc(v.codigo)+'</option>').join('');
     variantSel.required=variants.length>0;
+    const relatedJobs=product?appState.jobs.filter(item=>item.data?.productoId===product.id&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)):[];
+    const selectedJob=jobSel.value;
+    jobSel.innerHTML='<option value="">Venta desde stock general</option>'+relatedJobs.map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);const available=Math.max(0,pieces(item)-sold);return '<option value="'+esc(item.id)+'">'+esc(item.data?.nombre||'Trabajo')+' · '+available+' disponibles</option>';}).join('');
+    if(selectedJob&&relatedJobs.some(item=>item.id===selectedJob))jobSel.value=selectedJob;
     if(product){
       preview.hidden=false;
       preview.innerHTML=(product.imageUrl?'<img src="'+esc(product.imageUrl)+'" alt="'+esc(product.nombre)+'">':'<div class="sale-product-no-image">Sin fotografía</div>')+'<div><b>'+esc(product.nombre)+'</b><small>'+esc(product.codigo)+'</small><span>'+stockFor(product.id).available+' unidades disponibles</span></div>';
@@ -1111,12 +1115,13 @@ function attachSales(root) {
       root.querySelector('#sale-stock-help').textContent='Selecciona un producto para consultar su fotografía, variantes y existencias disponibles.';
     }
   };
-  prodSel.addEventListener('change',refreshSaleProduct);
+  prodSel.addEventListener('change',()=>{jobSel.value='';form.elements.monto.value='';refreshSaleProduct();});
+  jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;if(selected){const unit=Number(selected.calc?.precioUnitario||selected.calc?.precioVenta||0);const quantity=Math.max(1,Number(form.elements.cantidad.value||1));if(unit>0)form.elements.monto.value=(unit*quantity).toFixed(2);}});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const qty=Math.floor(Number(d.cantidad)), amount=Number(d.monto);
     if(!Number.isInteger(qty)||qty<1||!Number.isFinite(amount)||amount<=0){alert('Cantidad o monto no válido.');return;}
-    const job=null;
+    const job=d.jobId?appState.jobs.find(item=>item.id===d.jobId&&item.data?.productoId===d.productoId&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')):null;
     const product=getProduct(d.productoId);
     if(!product){alert('Selecciona un producto para registrar la venta.');return;}
     const variantId=String(d.variantId||'');
@@ -1124,6 +1129,7 @@ function attachSales(root) {
     if(product&&variantId&&!getProductVariants(product).some(v=>v.id===variantId)){alert('La variante seleccionada no pertenece al producto.');return;}
     const editingSale=editingSaleId?appState.sales.find(item=>item.id===editingSaleId):null;
     const salesForStock=editingSale?appState.sales.filter(item=>item.id!==editingSale.id):appState.sales;
+    if(d.jobId&&!job){alert('El trabajo seleccionado no corresponde al producto o no está terminado.');return;}
     if(job&&variantId){
       try{
         assertJobVariantCanSell(job,variantId,qty,salesForStock);
@@ -1131,12 +1137,14 @@ function attachSales(root) {
       }catch(error){alert(error.message);return;}
     } else if(job&&!variantId&&job.data?.variantId){
       alert('Este trabajo está clasificado en una variante. Selecciona esa variante para registrar la venta.');return;
+    } else if(job){
+      try{assertJobCanSell(job,qty,salesForStock);}catch(error){alert(error.message);return;}
     } else if(product){
       try{if(variantId)assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);else assertProductCanMove(product.id,qty,appState.jobs,salesForStock,appState.consignments);}catch(error){alert(error.message);return;}
     }
     const linkedClient=findClientByName(d.cliente);
-    const quote=getSaleQuoteBreakdown({productoId:d.productoId,variantId,jobId:null});
-    const saleData={clientId:linkedClient?.id||null,jobId:d.jobId||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim()};
+    const quote=getSaleQuoteBreakdown({productoId:d.productoId,variantId,jobId:job?.id||null});
+    const saleData={clientId:linkedClient?.id||null,jobId:job?.id||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim()};
     const previousSale=editingSale?{...editingSale}:null;
     const sale=editingSale?Object.assign(editingSale,saleData,{updatedAt:Date.now()}):{id:makeId('venta'),...saleData,createdAt:Date.now()};
     if(!editingSale)appState.sales.push(sale);
@@ -1154,6 +1162,7 @@ function attachSales(root) {
     }
   });
   if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}
+  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;refreshSaleProduct();jobSel.value=linked.id;jobSel.dispatchEvent(new Event('change'));}}
   root.querySelector('#sales-table').addEventListener('click',e=>{
     const edit=e.target.closest('[data-sale-edit]');
     if(edit){
@@ -1162,6 +1171,7 @@ function attachSales(root) {
       prodSel.value=sale.productoId||'';
       refreshSaleProduct();
       variantSel.value=sale.variantId||'';
+      jobSel.value=sale.jobId||'';
       form.elements.cliente.value=sale.cliente||'';
       form.elements.cantidad.value=Number(sale.cantidad||1);
       form.elements.monto.value=Number(sale.monto||0).toFixed(2);
@@ -1220,7 +1230,7 @@ export
 function finance() {
   const today=dateValue();
   return `<div class="finance-toolbar management-card">
-    <div><h3>Período de análisis</h3><p class="management-help">Los ingresos se calculan con ventas registradas y pagos efectivamente recibidos de consignaciones.</p></div>
+    <div><h3>Período de análisis</h3><p class="management-help">Los ingresos incluyen anticipos de pedidos, saldos finales de ventas y pagos de consignaciones. Los anticipos vinculados se descuentan del saldo final para no duplicar ingresos.</p></div>
     <div class="finance-filters"><label class="management-field">Desde<input type="date" id="finance-from" value="${today.slice(0,7)}-01"></label><label class="management-field">Hasta<input type="date" id="finance-to" value="${today}"></label></div>
   </div>
   <div id="finance-summary" class="management-stats"></div>
@@ -1241,7 +1251,18 @@ function financeMovements(from,to) {
   const start=new Date(from+'T00:00:00').getTime(), end=new Date(to+'T23:59:59').getTime();
   const inRange=value=>{const t=typeof value==='number'?value:new Date(value+'T12:00:00').getTime();return Number.isFinite(t)&&t>=start&&t<=end;};
   const rows=[];
-  appState.sales.forEach(s=>{if(inRange(s.fecha))rows.push({id:s.id,fecha:s.fecha,tipo:'Ingreso',categoria:'Venta',concepto:'Venta · '+(s.cliente||s.jobNombre||'Sin cliente'),metodo:s.metodoPago||'—',monto:Number(s.monto||0)});});
+  appState.jobs.forEach(job=>{
+    (Array.isArray(job.data?.pagos)?job.data.pagos:[]).forEach(payment=>{
+      if(inRange(payment.fecha))rows.push({id:job.id+'_p_'+payment.id,fecha:payment.fecha,tipo:'Ingreso',categoria:'Anticipo de pedido',concepto:'Anticipo · '+(job.data?.nombre||'Trabajo')+' · '+(job.data?.cliente||'Sin cliente'),metodo:payment.metodoPago||'—',monto:Number(payment.monto||0)});
+    });
+  });
+  appState.sales.forEach(s=>{
+    if(!inRange(s.fecha))return;
+    const job=s.jobId?appState.jobs.find(item=>item.id===s.jobId):null;
+    const paidBefore=job?(job.data?.pagos||[]).filter(payment=>Number(payment.fecha||0)<=Number(s.fecha||0)).reduce((sum,p)=>sum+Number(p.monto||0),0):0;
+    const remaining=Math.max(0,Number(s.monto||0)-paidBefore);
+    if(remaining>0)rows.push({id:s.id,fecha:s.fecha,tipo:'Ingreso',categoria:'Venta',concepto:'Saldo de venta · '+(s.cliente||s.jobNombre||'Sin cliente'),metodo:s.metodoPago||'—',monto:remaining});
+  });
   appState.consignments.forEach(c=>{
     const payments=Array.isArray(c.pagos)?c.pagos:[];
     payments.forEach((p,i)=>{if(inRange(p.fecha))rows.push({id:c.id+'_p'+i,fecha:p.fecha,tipo:'Ingreso',categoria:'Consignación',concepto:'Pago · '+(c.tienda||'Tienda')+' · '+(c.productoNombre||''),metodo:p.metodoPago||'—',monto:Number(p.monto||0)});});
