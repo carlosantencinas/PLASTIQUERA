@@ -1,8 +1,8 @@
 const COLOR_CODE_MAP = [
-  [/\\bNEGRO\\b/i,'NEG'],[/\\bBLANCO\\b/i,'BLA'],[/\\bROJO\\b/i,'ROJ'],[/\\bAZUL\\b/i,'AZU'],
-  [/\\bVERDE\\b/i,'VER'],[/\\bAMARILLO\\b/i,'AMA'],[/\\bNARANJA\\b/i,'NAR'],[/\\bMORADO\\b/i,'MOR'],
-  [/\\bVIOLETA\\b/i,'VIO'],[/\\bROSA\\b/i,'ROS'],[/\\bGRIS\\b/i,'GRI'],[/\\bPLATA\\b/i,'PLT'],
-  [/\\bDORADO\\b/i,'DOR'],[/\\bMARRON\\b|\\bCAF[EÉ]\\b/i,'CAF'],[/\\bTRANSPARENTE\\b|\\bCLEAR\\b/i,'TRA'],
+  [/\bNEGRO\b/i,'NEG'],[/\bBLANCO\b/i,'BLA'],[/\bROJO\b/i,'ROJ'],[/\bAZUL\b/i,'AZU'],
+  [/\bVERDE\b/i,'VER'],[/\bAMARILLO\b/i,'AMA'],[/\bNARANJA\b/i,'NAR'],[/\bMORADO\b/i,'MOR'],
+  [/\bVIOLETA\b/i,'VIO'],[/\bROSA\b/i,'ROS'],[/\bGRIS\b/i,'GRI'],[/\bPLATA\b/i,'PLT'],
+  [/\bDORADO\b/i,'DOR'],[/\bMARRON\b|\bCAF[EÉ]\b/i,'CAF'],[/\bTRANSPARENTE\b|\bCLEAR\b/i,'TRA'],
 ];
 
 export function filamentColorCode(material) {
