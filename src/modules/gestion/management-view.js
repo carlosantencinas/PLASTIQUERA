@@ -1116,7 +1116,7 @@ function attachSales(root) {
     }
   };
   prodSel.addEventListener('change',()=>{jobSel.value='';refreshSaleProduct();});
-  jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;});
+  jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;if(selected){const unit=Number(selected.calc?.precioUnitario||selected.calc?.precioVenta||0);const quantity=Math.max(1,Number(form.elements.cantidad.value||1));if(unit>0)form.elements.monto.value=(unit*quantity).toFixed(2);}});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const qty=Math.floor(Number(d.cantidad)), amount=Number(d.monto);
@@ -1251,7 +1251,18 @@ function financeMovements(from,to) {
   const start=new Date(from+'T00:00:00').getTime(), end=new Date(to+'T23:59:59').getTime();
   const inRange=value=>{const t=typeof value==='number'?value:new Date(value+'T12:00:00').getTime();return Number.isFinite(t)&&t>=start&&t<=end;};
   const rows=[];
-  appState.sales.forEach(s=>{if(inRange(s.fecha))rows.push({id:s.id,fecha:s.fecha,tipo:'Ingreso',categoria:'Venta',concepto:'Venta · '+(s.cliente||s.jobNombre||'Sin cliente'),metodo:s.metodoPago||'—',monto:Number(s.monto||0)});});
+  appState.jobs.forEach(job=>{
+    (Array.isArray(job.data?.pagos)?job.data.pagos:[]).forEach(payment=>{
+      if(inRange(payment.fecha))rows.push({id:job.id+'_p_'+payment.id,fecha:payment.fecha,tipo:'Ingreso',categoria:'Anticipo de pedido',concepto:'Anticipo · '+(job.data?.nombre||'Trabajo')+' · '+(job.data?.cliente||'Sin cliente'),metodo:payment.metodoPago||'—',monto:Number(payment.monto||0)});
+    });
+  });
+  appState.sales.forEach(s=>{
+    if(!inRange(s.fecha))return;
+    const job=s.jobId?appState.jobs.find(item=>item.id===s.jobId):null;
+    const paidBefore=job?(job.data?.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0):0;
+    const remaining=Math.max(0,Number(s.monto||0)-paidBefore);
+    if(remaining>0)rows.push({id:s.id,fecha:s.fecha,tipo:'Ingreso',categoria:'Venta',concepto:'Saldo de venta · '+(s.cliente||s.jobNombre||'Sin cliente'),metodo:s.metodoPago||'—',monto:remaining});
+  });
   appState.consignments.forEach(c=>{
     const payments=Array.isArray(c.pagos)?c.pagos:[];
     payments.forEach((p,i)=>{if(inRange(p.fecha))rows.push({id:c.id+'_p'+i,fecha:p.fecha,tipo:'Ingreso',categoria:'Consignación',concepto:'Pago · '+(c.tienda||'Tienda')+' · '+(c.productoNombre||''),metodo:p.metodoPago||'—',monto:Number(p.monto||0)});});
