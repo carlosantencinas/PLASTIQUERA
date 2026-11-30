@@ -22,10 +22,11 @@ export function getMostUsedFilament(materials = [], movements = []) {
     if (!material) return;
     consumed.set(material.id, (consumed.get(material.id) || 0) + Math.max(0, Number(movement.grams || 0)));
   });
-  return [...filaments].sort((a, b) =>
+  const ranked = [...filaments].sort((a, b) =>
     (consumed.get(b.id) || 0) - (consumed.get(a.id) || 0) ||
     String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es')
-  )[0] || null;
+  );
+  return (consumed.get(ranked[0]?.id) || 0) > 0 ? ranked[0] : null;
 }
 
 export function buildProductCode(type, colorCode = 'SIN', products = []) {
