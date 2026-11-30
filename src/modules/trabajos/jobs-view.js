@@ -742,7 +742,30 @@ export function renderJobsView(container) {
     const deleteButton = event.target.closest('[data-delete]');
     const paymentButton = event.target.closest('[data-job-payment]');
     if (paymentButton) {
-      const job=jobs.find(item=>item.id===paymentButton.dataset.jobPayment); if(!job)return;\n      const paid=(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0); const balance=Math.max(0,Number(job.calc?.precioVenta||0)-paid);\n      if(balance<=0){window.alert('Este pedido no tiene saldo pendiente.');return;}\n      const amountText=window.prompt('Saldo pendiente: '+money(balance)+'\\nMonto recibido (Bs):',balance.toFixed(2)); if(amountText===null)return; const amount=number(amountText);\n      if(!Number.isFinite(amount)||amount<=0||amount>balance){window.alert('Ingresa un monto mayor que cero y no superior al saldo pendiente.');return;}\n      const method=window.prompt('Método de pago (Efectivo, QR, Transferencia u Otro):','QR'); if(method===null)return;\n      const payment={id:globalThis.crypto?.randomUUID?.()||'pago_'+Date.now(),monto:amount,fecha:Date.now(),metodoPago:method.trim()||'No especificado',createdAt:Date.now()};\n      if(!Array.isArray(job.data.pagos))job.data.pagos=[]; job.data.pagos.push(payment); job.updatedAt=Date.now(); paymentButton.disabled=true;\n      saveAppState().then(ok=>{if(!ok)throw new Error('Firestore no confirmó el pago.');refresh();}).catch(error=>{job.data.pagos=job.data.pagos.filter(item=>item.id!==payment.id);paymentButton.disabled=false;window.alert('No se pudo guardar el pago: '+error.message);});\n      return;\n    }\n    if (productionLabel) {
+      const job=jobs.find(item=>item.id===paymentButton.dataset.jobPayment);
+      if(!job)return;
+      const paid=(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0);
+      const balance=Math.max(0,Number(job.calc?.precioVenta||0)-paid);
+      if(balance<=0){window.alert('Este pedido no tiene saldo pendiente.');return;}
+      const amountText=window.prompt('Saldo pendiente: '+money(balance)+'\\nMonto recibido (Bs):',balance.toFixed(2));
+      if(amountText===null)return;
+      const amount=number(amountText);
+      if(!Number.isFinite(amount)||amount<=0||amount>balance){window.alert('Ingresa un monto mayor que cero y no superior al saldo pendiente.');return;}
+      const method=window.prompt('Método de pago (Efectivo, QR, Transferencia u Otro):','QR');
+      if(method===null)return;
+      const payment={id:globalThis.crypto?.randomUUID?.()||'pago_'+Date.now(),monto:amount,fecha:Date.now(),metodoPago:method.trim()||'No especificado',createdAt:Date.now()};
+      if(!Array.isArray(job.data.pagos))job.data.pagos=[];
+      job.data.pagos.push(payment);
+      job.updatedAt=Date.now();
+      paymentButton.disabled=true;
+      saveAppState().then(ok=>{if(!ok)throw new Error('Firestore no confirmó el pago.');refresh();}).catch(error=>{
+        job.data.pagos=job.data.pagos.filter(item=>item.id!==payment.id);
+        paymentButton.disabled=false;
+        window.alert('No se pudo guardar el pago: '+error.message);
+      });
+      return;
+    }
+    if (productionLabel) {
       const job = jobs.find(item => item.id === productionLabel.dataset.productionLabel);
       if (job) printProductionLabels([job]);
     }
