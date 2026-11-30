@@ -300,8 +300,12 @@ const PRODUCT_TYPES = [
   ['PER','Personalizados'],['MIN','Miniaturas y figuras'],['ACC','Accesorios'],
   ['HOG','Hogar y organización'],['PRO','Prototipos'],
 ];
-function defaultFilamentMaterial() {
-  return getMostUsedFilament(inventoryState.materials, inventoryState.jobMovements);
+function defaultFilamentMaterial(jobId = null) {
+  const scopedMovements = jobId
+    ? inventoryState.jobMovements.filter(movement => movement.jobId === jobId)
+    : [];
+  const movements = scopedMovements.length ? scopedMovements : inventoryState.jobMovements;
+  return getMostUsedFilament(inventoryState.materials, movements);
 }
 function nextProductCode(prefix, colorCode = null) {
   const material = defaultFilamentMaterial();
@@ -364,7 +368,7 @@ function renderCompletedJobs(root, query='') {
         <details class="production-new-product"><summary>Crear producto nuevo desde este trabajo</summary><div class="production-new-fields">
           <input data-new-name="${esc(job.id)}" value="${esc(job.data.nombre)}" aria-label="Nombre del producto" placeholder="Nombre del producto">
           <select data-new-type="${esc(job.id)}" aria-label="Tipo de producto">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}" ${prefix===code?'selected':''}>${label}</option>`).join('')}</select>
-          <input data-new-code="${esc(job.id)}" value="${nextProductCode(prefix)}" aria-label="Código del producto">
+          <input data-new-code="${esc(job.id)}" value="${nextProductCode(prefix,filamentColorCode(defaultFilamentMaterial(job.id)))}" aria-label="Código del producto">
           <button type="button" class="management-button" data-create-assign="${esc(job.id)}">Crear y asignar</button>
         </div></details>
       </div>
@@ -465,7 +469,7 @@ function renderProductsTable(root, filters = {}) {
     <details class="catalog-dashboard-details"><summary>Variantes y códigos (${vs.length})</summary><div class="catalog-dashboard-variants">${variantRows||'<p class="management-empty">Todavía no hay variantes.</p>'}</div></details>
     ${jobRows?`<details class="catalog-dashboard-details"><summary>Trabajos asociados (${linked.length})</summary><div class="catalog-dashboard-jobs">${jobRows}</div></details>`:'<p class="catalog-dashboard-no-jobs">Todavía no hay trabajos asociados.</p>'}</article>`;
   }).join('');
-  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC')}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
+  const loose=unassigned.map(j=>`<article class="catalog-unassigned-card"><div><span class="catalog-row-kind">TRABAJO SIN PRODUCTO</span><b>${esc(j.data?.nombre||'Trabajo')}</b><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small></div><div class="catalog-quantities"><b>${pieces(j)}</b> piezas vendibles</div><div class="catalog-assignment-controls"><select data-existing-product="${esc(j.id)}"><option value="">Asignar a producto…</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}">${esc(p.codigo)} · ${esc(p.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar</button></div><details class="catalog-create-product"><summary>Crear producto desde trabajo</summary><div class="production-new-fields"><input data-new-name="${esc(j.id)}" value="${esc(j.data?.nombre||'')}" aria-label="Nombre del producto"><select data-new-type="${esc(j.id)}">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select><input data-new-code="${esc(j.id)}" value="${nextProductCode('ACC',filamentColorCode(defaultFilamentMaterial(j.id)))}" aria-label="Código del producto"><button class="management-button" data-create-assign="${esc(j.id)}">Crear y asignar</button></div></details></article>`).join('');
   root.innerHTML=`<div class="catalog-dashboard-grid">${cards||'<p class="management-empty">No hay productos que coincidan con esos filtros.</p>'}</div>${loose?`<section class="catalog-unassigned-section"><h4>Casos especiales · trabajos sin producto (${loose.length})</h4><div class="catalog-unassigned-grid">${loose}</div></section>`:''}`;
 }
 
@@ -586,7 +590,11 @@ function openProductDialog(root, product=null) {
   dialog.className='management-form-dialog product-edit-dialog';
   const typeOptions=PRODUCT_TYPES.map(([value,label])=>`<option value="${value}" ${(product?.tipo||'ACC')===value?'selected':''}>${label}</option>`).join('');
   const initialType=product?.tipo||'ACC';
-  const suggestedFilament=defaultFilamentMaterial();
+  const productJobIds=new Set(product?jobIdsFor(product.id).map(job=>job.id):[]);
+  const productMovements=product?inventoryState.jobMovements.filter(movement=>productJobIds.has(movement.jobId)):[];
+  const suggestedFilament=productMovements.length
+    ?getMostUsedFilament(inventoryState.materials,productMovements)
+    :defaultFilamentMaterial();
   const initialFilamentId=product?.colorPrincipalMaterialId||suggestedFilament?.id||'';
   const initialFilament=inventoryState.materials.find(item=>item.id===initialFilamentId)||null;
   const filamentOptions=`<option value="">Sin color principal definido</option>`+inventoryState.materials
@@ -1024,7 +1032,7 @@ function attachProducts(root) {
       if(!isProductCodeAvailable(code,appState.products,{kind:'product'})){alert('El código '+code+' ya está utilizado.');return;}
       const previousProductId=job.data.productoId??null;
       const previousVariantId=job.data.variantId??null;
-      const primaryFilament=defaultFilamentMaterial();
+      const primaryFilament=defaultFilamentMaterial(job.id);
       const product={id:makeId('prod'),codigo:code,tipo:type,nombre:name,notas:'',
         colorPrincipalMaterialId:primaryFilament?.id||'',colorPrincipalNombre:primaryFilament?.nombre||'',
         colorPrincipalHex:primaryFilament?.colorHex||'',colorPrincipalCodigo:filamentColorCode(primaryFilament),createdAt:Date.now()};
