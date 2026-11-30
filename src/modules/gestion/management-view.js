@@ -240,7 +240,7 @@ function sales() {
     <form class="management-card" id="sale-form"><h3>Registrar venta</h3>
       <label class="management-field">Producto<select name="productoId" id="sale-product" required><option value="">Selecciona un producto</option>${appState.products.map(p=>`<option value="${esc(p.id)}" ${pendingSaleProductId===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>
       <div id="sale-product-preview" class="sale-product-preview" hidden></div>
-      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
+      <label class="management-field">Trabajo / lote de origen (opcional)<select name="jobId" id="sale-job"><option value="">Venta desde stock general</option></select><small class="management-help">Si eliges el trabajo, la venta quedará vinculada a su pedido y a su variante.</small></label>\n      <label class="management-field">Variante<select name="variantId" id="sale-variant"><option value="">Selecciona producto primero</option></select></label>
       <label class="management-field">Cliente<input name="cliente" list="management-clients" placeholder="Nombre del cliente"><datalist id="management-clients">${appState.clients.map(c=>`<option value="${esc(c.nombre)}"></option>`).join('')}</datalist></label>
       <div class="management-form-row"><label class="management-field">Cantidad<input name="cantidad" type="number" min="1" step="1" value="1" required></label><label class="management-field">Monto (Bs)<input name="monto" type="number" min="0.01" step="0.01" required></label></div>
       <div class="management-form-row"><label class="management-field">Fecha<input name="fecha" type="date" value="${dateValue()}"></label><label class="management-field">Método de pago<select name="metodoPago"><option>Efectivo</option><option>QR</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></label></div>
@@ -1089,7 +1089,7 @@ function attachClients(root) {
   });
 }
 function attachSales(root) {
-  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId;
+  const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId, jobSel=form.elements.jobId;
   const preview=root.querySelector('#sale-product-preview');
   let editingSaleId=null;
   const submitButton=form.querySelector('button[type="submit"]');
@@ -1099,6 +1099,10 @@ function attachSales(root) {
     const variants=getProductVariants(product);
     variantSel.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.nombre)+' · '+esc(v.codigo)+'</option>').join('');
     variantSel.required=variants.length>0;
+    const relatedJobs=product?appState.jobs.filter(item=>item.data?.productoId===product.id&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)):[];
+    const selectedJob=jobSel.value;
+    jobSel.innerHTML='<option value="">Venta desde stock general</option>'+relatedJobs.map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);const available=Math.max(0,Number(item.data?.piezasVendibles??1)-sold);return '<option value="'+esc(item.id)+'">'+esc(item.data?.nombre||'Trabajo')+' · '+available+' disponibles</option>';}).join('');
+    if(selectedJob&&relatedJobs.some(item=>item.id===selectedJob))jobSel.value=selectedJob;
     if(product){
       preview.hidden=false;
       preview.innerHTML=(product.imageUrl?'<img src="'+esc(product.imageUrl)+'" alt="'+esc(product.nombre)+'">':'<div class="sale-product-no-image">Sin fotografía</div>')+'<div><b>'+esc(product.nombre)+'</b><small>'+esc(product.codigo)+'</small><span>'+stockFor(product.id).available+' unidades disponibles</span></div>';
@@ -1124,7 +1128,7 @@ function attachSales(root) {
     if(product&&variantId&&!getProductVariants(product).some(v=>v.id===variantId)){alert('La variante seleccionada no pertenece al producto.');return;}
     const editingSale=editingSaleId?appState.sales.find(item=>item.id===editingSaleId):null;
     const salesForStock=editingSale?appState.sales.filter(item=>item.id!==editingSale.id):appState.sales;
-    if(job&&variantId){
+    if(d.jobId&&!job){alert('El trabajo seleccionado no corresponde al producto o ya no está disponible.');return;}\n    if(job&&variantId){
       try{
         assertJobVariantCanSell(job,variantId,qty,salesForStock);
         assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);
@@ -1153,7 +1157,7 @@ function attachSales(root) {
       alert('No se pudo guardar la venta: '+error.message);
     }
   });
-  if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}
+  if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}\n  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;refreshSaleProduct();jobSel.value=linked.id;jobSel.dispatchEvent(new Event('change'));}}
   root.querySelector('#sales-table').addEventListener('click',e=>{
     const edit=e.target.closest('[data-sale-edit]');
     if(edit){
@@ -1161,7 +1165,7 @@ function attachSales(root) {
       editingSaleId=sale.id;
       prodSel.value=sale.productoId||'';
       refreshSaleProduct();
-      variantSel.value=sale.variantId||'';
+      variantSel.value=sale.variantId||'';\n      jobSel.value=sale.jobId||'';
       form.elements.cliente.value=sale.cliente||'';
       form.elements.cantidad.value=Number(sale.cantidad||1);
       form.elements.monto.value=Number(sale.monto||0).toFixed(2);
