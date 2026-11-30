@@ -1115,12 +1115,13 @@ function attachSales(root) {
       root.querySelector('#sale-stock-help').textContent='Selecciona un producto para consultar su fotografía, variantes y existencias disponibles.';
     }
   };
-  prodSel.addEventListener('change',refreshSaleProduct);
+  prodSel.addEventListener('change',()=>{jobSel.value='';refreshSaleProduct();});
+  jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const qty=Math.floor(Number(d.cantidad)), amount=Number(d.monto);
     if(!Number.isInteger(qty)||qty<1||!Number.isFinite(amount)||amount<=0){alert('Cantidad o monto no válido.');return;}
-    const job=null;
+    const job=d.jobId?appState.jobs.find(item=>item.id===d.jobId&&item.data?.productoId===d.productoId&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')):null;
     const product=getProduct(d.productoId);
     if(!product){alert('Selecciona un producto para registrar la venta.');return;}
     const variantId=String(d.variantId||'');
@@ -1128,19 +1129,22 @@ function attachSales(root) {
     if(product&&variantId&&!getProductVariants(product).some(v=>v.id===variantId)){alert('La variante seleccionada no pertenece al producto.');return;}
     const editingSale=editingSaleId?appState.sales.find(item=>item.id===editingSaleId):null;
     const salesForStock=editingSale?appState.sales.filter(item=>item.id!==editingSale.id):appState.sales;
-    if(d.jobId&&!job){alert('El trabajo seleccionado no corresponde al producto o ya no está disponible.');return;}\n    if(job&&variantId){
+    if(d.jobId&&!job){alert('El trabajo seleccionado no corresponde al producto o no está terminado.');return;}
+    if(job&&variantId){
       try{
         assertJobVariantCanSell(job,variantId,qty,salesForStock);
         assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);
       }catch(error){alert(error.message);return;}
     } else if(job&&!variantId&&job.data?.variantId){
       alert('Este trabajo está clasificado en una variante. Selecciona esa variante para registrar la venta.');return;
+    } else if(job){
+      try{assertJobCanSell(job,qty,salesForStock);}catch(error){alert(error.message);return;}
     } else if(product){
       try{if(variantId)assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);else assertProductCanMove(product.id,qty,appState.jobs,salesForStock,appState.consignments);}catch(error){alert(error.message);return;}
     }
     const linkedClient=findClientByName(d.cliente);
-    const quote=getSaleQuoteBreakdown({productoId:d.productoId,variantId,jobId:null});
-    const saleData={clientId:linkedClient?.id||null,jobId:d.jobId||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim()};
+    const quote=getSaleQuoteBreakdown({productoId:d.productoId,variantId,jobId:job?.id||null});
+    const saleData={clientId:linkedClient?.id||null,jobId:job?.id||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim()};
     const previousSale=editingSale?{...editingSale}:null;
     const sale=editingSale?Object.assign(editingSale,saleData,{updatedAt:Date.now()}):{id:makeId('venta'),...saleData,createdAt:Date.now()};
     if(!editingSale)appState.sales.push(sale);
@@ -1157,7 +1161,8 @@ function attachSales(root) {
       alert('No se pudo guardar la venta: '+error.message);
     }
   });
-  if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}\n  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;refreshSaleProduct();jobSel.value=linked.id;jobSel.dispatchEvent(new Event('change'));}}
+  if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}
+  if(pendingSaleJobId){const linked=appState.jobs.find(item=>item.id===pendingSaleJobId);if(linked?.data?.productoId){prodSel.value=linked.data.productoId;refreshSaleProduct();jobSel.value=linked.id;jobSel.dispatchEvent(new Event('change'));}}
   root.querySelector('#sales-table').addEventListener('click',e=>{
     const edit=e.target.closest('[data-sale-edit]');
     if(edit){
@@ -1165,7 +1170,8 @@ function attachSales(root) {
       editingSaleId=sale.id;
       prodSel.value=sale.productoId||'';
       refreshSaleProduct();
-      variantSel.value=sale.variantId||'';\n      jobSel.value=sale.jobId||'';
+      variantSel.value=sale.variantId||'';
+      jobSel.value=sale.jobId||'';
       form.elements.cliente.value=sale.cliente||'';
       form.elements.cantidad.value=Number(sale.cantidad||1);
       form.elements.monto.value=Number(sale.monto||0).toFixed(2);
