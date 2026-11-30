@@ -553,7 +553,7 @@ function renderSalesTable(root) {
   if(!sales.length){root.innerHTML='<p class="management-empty">Todavía no hay ventas registradas.</p>';return;}
   root.innerHTML=`<table class="management-table sales-detail-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Producto</th><th>Trabajo</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th><th>Pago</th><th>Vendido por</th><th>Notas</th><th></th></tr></thead><tbody>${sales.map(s=>{
     const qty=Number(s.cantidad||1), unit=qty?Number(s.monto||0)/qty:0;
-    return `<tr><td>${dateText(s.fecha)}</td><td><b>${esc(s.cliente||'Sin cliente')}</b></td><td>${esc(s.productoNombre||'Sin producto asociado')}</td><td>${esc(s.jobNombre||'Venta independiente')}</td><td><b>${qty}</b></td><td>${money(unit)}</td><td class="sales-total">${money(s.monto)}</td><td><span class="sales-payment">${esc(s.metodoPago||'No especificado')}</span></td><td>${esc(s.vendidoPor||'—')}</td><td class="sales-notes" title="${esc(s.notas||'Sin notas')}">${esc(s.notas||'—')}</td><td><button class="management-link danger" data-sale-delete="${esc(s.id)}">Eliminar</button></td></tr>`;
+    return `<tr><td>${dateText(s.fecha)}</td><td><b>${esc(s.cliente||'Sin cliente')}</b></td><td>${esc(s.productoNombre||'Sin producto asociado')}</td><td>${esc(s.jobNombre||'Venta independiente')}</td><td><b>${qty}</b></td><td>${money(unit)}</td><td class="sales-total">${money(s.monto)}</td><td><span class="sales-payment">${esc(s.metodoPago||'No especificado')}</span></td><td>${esc(s.vendidoPor||'—')}</td><td class="sales-notes" title="${esc(s.notas||'Sin notas')}">${esc(s.notas||'—')}</td><td><button class="management-link" data-sale-edit="${esc(s.id)}">Editar</button> <button class="management-link danger" data-sale-delete="${esc(s.id)}">Eliminar</button></td></tr>`;
   }).join('')}</tbody></table>`;
 }
 function renderConsignments(root) {
@@ -1091,6 +1091,9 @@ function attachClients(root) {
 function attachSales(root) {
   const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId;
   const preview=root.querySelector('#sale-product-preview');
+  let editingSaleId=null;
+  const submitButton=form.querySelector('button[type="submit"]');
+  const formTitle=form.querySelector('h3');
   const refreshSaleProduct=()=>{
     const product=getProduct(prodSel.value);
     const variants=getProductVariants(product);
@@ -1119,32 +1122,58 @@ function attachSales(root) {
     const variantId=String(d.variantId||'');
     if(product&&getProductVariants(product).length&&!variantId){alert('Selecciona la variante para registrar la venta.');return;}
     if(product&&variantId&&!getProductVariants(product).some(v=>v.id===variantId)){alert('La variante seleccionada no pertenece al producto.');return;}
+    const editingSale=editingSaleId?appState.sales.find(item=>item.id===editingSaleId):null;
+    const salesForStock=editingSale?appState.sales.filter(item=>item.id!==editingSale.id):appState.sales;
     if(job&&variantId){
       try{
-        assertJobVariantCanSell(job,variantId,qty,appState.sales);
-        assertVariantCanMove(product.id,variantId,qty,appState.jobs,appState.sales,appState.consignments);
+        assertJobVariantCanSell(job,variantId,qty,salesForStock);
+        assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);
       }catch(error){alert(error.message);return;}
     } else if(job&&!variantId&&job.data?.variantId){
       alert('Este trabajo está clasificado en una variante. Selecciona esa variante para registrar la venta.');return;
     } else if(product){
-      try{if(variantId)assertVariantCanMove(product.id,variantId,qty,appState.jobs,appState.sales,appState.consignments);else assertProductCanMove(product.id,qty,appState.jobs,appState.sales,appState.consignments);}catch(error){alert(error.message);return;}
+      try{if(variantId)assertVariantCanMove(product.id,variantId,qty,appState.jobs,salesForStock,appState.consignments);else assertProductCanMove(product.id,qty,appState.jobs,salesForStock,appState.consignments);}catch(error){alert(error.message);return;}
     }
     const linkedClient=findClientByName(d.cliente);
     const quote=getSaleQuoteBreakdown({productoId:d.productoId,variantId,jobId:null});
-    const sale={id:makeId('venta'),clientId:linkedClient?.id||null,jobId:d.jobId||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim(),createdAt:Date.now()};
-    appState.sales.push(sale);
+    const saleData={clientId:linkedClient?.id||null,jobId:d.jobId||null,jobNombre:job?.data.nombre||'',productoId:d.productoId||null,variantId:variantId||job?.data?.variantId||null,productoNombre:product?.nombre||'',cliente:d.cliente.trim(),cantidad:qty,monto:amount,cotizacionUnitSnapshot:quote.hasQuote?quote.values:null,fecha:d.fecha?new Date(d.fecha+'T12:00:00').getTime():Date.now(),metodoPago:d.metodoPago,vendidoPor:d.vendidoPor.trim(),notas:d.notas.trim()};
+    const previousSale=editingSale?{...editingSale}:null;
+    const sale=editingSale?Object.assign(editingSale,saleData,{updatedAt:Date.now()}):{id:makeId('venta'),...saleData,createdAt:Date.now()};
+    if(!editingSale)appState.sales.push(sale);
+    submitButton.disabled=true;
     try{
       const persisted=await saveAppState();
-      if(!persisted)throw new Error('Firestore no confirmó el registro.');
+      if(!persisted)throw new Error('Firestore no confirmó el guardado.');
       pendingSaleProductId=null;pendingSaleJobId=null;
-      renderManagementView(root,'sales');notify('Venta registrada y guardada en Firebase.');
+      renderManagementView(root,'sales');notify(editingSale?'Venta actualizada y guardada en Firebase.':'Venta registrada y guardada en Firebase.');
     }catch(error){
-      appState.sales=appState.sales.filter(item=>item.id!==sale.id);
+      if(previousSale)Object.assign(editingSale,previousSale);
+      else appState.sales=appState.sales.filter(item=>item.id!==sale.id);
+      submitButton.disabled=false;
       alert('No se pudo guardar la venta: '+error.message);
     }
   });
   if(pendingSaleProductId && prodSel.querySelector('option[value="'+pendingSaleProductId+'"]')){prodSel.value=pendingSaleProductId;refreshSaleProduct();}
   root.querySelector('#sales-table').addEventListener('click',e=>{
+    const edit=e.target.closest('[data-sale-edit]');
+    if(edit){
+      const sale=appState.sales.find(item=>item.id===edit.dataset.saleEdit);if(!sale)return;
+      editingSaleId=sale.id;
+      prodSel.value=sale.productoId||'';
+      refreshSaleProduct();
+      variantSel.value=sale.variantId||'';
+      form.elements.cliente.value=sale.cliente||'';
+      form.elements.cantidad.value=Number(sale.cantidad||1);
+      form.elements.monto.value=Number(sale.monto||0).toFixed(2);
+      form.elements.fecha.value=dateValue(sale.fecha);
+      form.elements.metodoPago.value=sale.metodoPago||'Efectivo';
+      form.elements.vendidoPor.value=sale.vendidoPor||'';
+      form.elements.notas.value=sale.notas||'';
+      formTitle.textContent='Editar venta';
+      submitButton.textContent='Guardar cambios';
+      form.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
     const del=e.target.closest('[data-sale-delete]');if(!del)return;
     if(!confirm('¿Eliminar esta venta? Las piezas volverán a estar disponibles.'))return;
     appState.sales=appState.sales.filter(s=>s.id!==del.dataset.saleDelete);saveAppState();renderManagementView(root,'sales');notify('Venta eliminada.');
