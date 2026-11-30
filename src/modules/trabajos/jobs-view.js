@@ -227,7 +227,6 @@ function renderHistory(filters = {}) {
           </select></th>
           <th>${filterInput('fecha','Fecha','date')}</th>
           <th>${filterInput('filamento','Color o material')}</th>
-          <th>${filterInput('filamento','Color o material')}</th>
           <th>${filterInput('precio','Precio')}</th>
           <th>${filterInput('pagado','Pagado')}</th>
           <th>${filterInput('saldo','Saldo')}</th>
@@ -253,15 +252,15 @@ function renderHistory(filters = {}) {
         });
         return `
         <tr>
-          <td><strong>${escapeText(job.data.nombre)}</strong><small>${escapeText(job.data.codigoCatalogo || 'Código pendiente')} · ${escapeText(job.data.cliente || 'Sin cliente')}</small></td>
-          <td><span class="job-status job-status-${escapeText(job.data.estadoTrabajo || 'realizado')}">${statusLabels[job.data.estadoTrabajo || 'realizado'] || job.data.estadoTrabajo}</span></td>
-          <td>${new Date(job.data.fecha).toLocaleDateString('es-BO')}</td>
+          <td><strong>${escapeText(job.data.nombre)}</strong><small>${escapeText(job.data.codigoCatalogo || 'Código pendiente')} · ${escapeText(job.data.cliente || 'Sin cliente')} · ${escapeText(appState.products.find(p=>p.id===job.data.productoId)?.nombre || 'Sin producto vinculado')}</small></td>
+          <td><span class="job-status job-status-${escapeText(job.data.estadoTrabajo || 'realizado')}">${statusLabels[job.data.estadoTrabajo || 'realizado'] || job.data.estadoTrabajo}</span><small>${orderLabels[job.data.estadoPedido || 'recibido'] || 'Pedido recibido'}</small></td>
+          <td>${job.data.fechaEntrega ? new Date(job.data.fechaEntrega).toLocaleDateString('es-BO') : 'Sin plazo'}</td>
           <td><div class="job-filament-summary"><strong>${totalGrams > 0 ? totalGrams.toLocaleString('es-BO',{maximumFractionDigits:1}) + ' g' : '—'}</strong>
             <div class="job-filament-colors" aria-label="Colores de filamento">${uniqueColors.length ? uniqueColors.map(color => `<span class="job-filament-color" style="--filament-color:${color.swatch}" title="${escapeText(color.label)}" aria-label="${escapeText(color.label)}"></span>`).join('') : '<span class="job-filament-no-color">Sin color indicado</span>'}</div>
           </div></td>
-          <td>${money(job.calc.costoTotal)}</td>
           <td class="job-highlight">${money(job.calc.precioVenta)}</td>
-          <td>${money(job.calc.ganancia)}</td>
+          <td>${money((job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0))}</td>
+          <td>${money(Math.max(0,Number(job.calc.precioVenta||0)-(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0)))}</td>
           <td><div class="job-actions">
             <button type="button" data-quote="${job.id}" class="job-action">Ver cotización</button>
             <button type="button" data-job-payment="${job.id}" class="job-action">Registrar pago</button>
