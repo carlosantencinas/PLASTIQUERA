@@ -207,9 +207,9 @@ function renderHistory(filters = {}) {
       && matches([statusValue, statusLabels[statusValue] || '', data.estadoPedido || 'recibido', orderLabels[data.estadoPedido || 'recibido'] || ''].join(' '), filters.estado)
       && matches(dateValue, filters.fecha)
       && matches(filamentText, filters.filamento)
-      && matches(searchableMoney(job.calc?.costoTotal), filters.costo)
       && matches(searchableMoney(job.calc?.precioVenta), filters.precio)
-      && matches(searchableMoney(job.calc?.ganancia), filters.ganancia);
+      && matches(searchableMoney((data.pagos || []).reduce((sum,p)=>sum+Number(p.monto||0),0)), filters.pagado)
+      && matches(searchableMoney(Math.max(0,Number(job.calc?.precioVenta||0)-(data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0))), filters.saldo);
   });
   const filterInput = (key, placeholder, type = 'search') =>
     '<input class="job-history-filter" type="' + type + '" data-history-filter="' + key + '" value="' + escapeText(filters[key] || '') + '" placeholder="' + placeholder + '" aria-label="Filtrar por ' + placeholder + '">';
@@ -227,9 +227,10 @@ function renderHistory(filters = {}) {
           </select></th>
           <th>${filterInput('fecha','Fecha','date')}</th>
           <th>${filterInput('filamento','Color o material')}</th>
-          <th>${filterInput('costo','Costo')}</th>
+          <th>${filterInput('filamento','Color o material')}</th>
           <th>${filterInput('precio','Precio')}</th>
-          <th>${filterInput('ganancia','Ganancia')}</th>
+          <th>${filterInput('pagado','Pagado')}</th>
+          <th>${filterInput('saldo','Saldo')}</th>
           <th><button type="button" class="job-action" data-clear-history-filters>Limpiar</button></th>
         </tr>
       </thead>
@@ -453,7 +454,9 @@ export function renderJobsView(container) {
   const filamentRoot = container.querySelector('#jobFilaments');
   const materialHelp = container.querySelector('#jobMaterialHelp');
   const historyFilters = { trabajo:'', estado:'', fecha:'', filamento:'', precio:'', pagado:'', saldo:'' };
-  const productSelect=form.elements.productoId;\n  const variantSelect=form.elements.variantId;\n  function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }
+  const productSelect=form.elements.productoId;
+  const variantSelect=form.elements.variantId;
+  function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }
   productSelect.addEventListener('change',()=>refreshJobVariants());
 
   function filamentRowMarkup(row = {}) {
