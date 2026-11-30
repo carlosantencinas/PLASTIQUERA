@@ -79,7 +79,7 @@ function readForm(form) {
     productoId: String(fd.get('productoId') || '') || null,
     variantId: String(fd.get('variantId') || '') || null,
     fechaEntrega: fd.get('fechaEntrega') ? new Date(`${fd.get('fechaEntrega')}T12:00:00`).getTime() : null,
-    estadoPedido: String(fd.get('estadoPedido') || 'recibido'),
+    estadoPedido: String(fd.get('estadoPedido') || 'cotizacion'),
     materialId,
     materialNombre: selectedNames.join(', '),
     materiales,
@@ -186,7 +186,7 @@ function renderHistory(filters = {}) {
     plateado:'#b9c0ca', silver:'#b9c0ca', dorado:'#c9a227', gold:'#c9a227',
   };
   const statusLabels = { cotizacion:'Cotización', pendiente:'Pendiente de producción', realizado:'Producción realizada' };
-  const orderLabels = { recibido:'Pedido recibido', en_produccion:'En producción', listo_entrega:'Listo para entregar', entregado:'Entregado', cancelado:'Cancelado' };
+  const orderLabels = { cotizacion:'Cotización sin confirmar', recibido:'Pedido recibido', en_produccion:'En producción', listo_entrega:'Listo para entregar', entregado:'Entregado', cancelado:'Cancelado' };
   const normalized = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const matches = (value, filter) => !filter || normalized(value).includes(normalized(filter));
   const searchableMoney = value => {
@@ -386,7 +386,7 @@ export function renderJobsView(container) {
             <label class="job-field job-span-2"><span>Descripción / notas</span><textarea name="descripcion" rows="2" placeholder="Color, acabado, referencias…"></textarea></label>
           <div class="job-field job-span-2 quote-reference-upload"><span>Imagen de referencia (opcional)</span><label class="quote-reference-drop" id="quoteReferenceDrop"><input type="file" id="quoteReferenceFile" accept="image/*" hidden><strong>Pega una imagen con Ctrl + V o haz clic para seleccionarla</strong><small>Se adjuntará al reporte PDF de cotización.</small></label><div class="quote-reference-preview" id="quoteReferencePreview" hidden></div></div>
           </div>
-          <div class="jobs-subheading">Pedido, producto y entrega</div>\n          <div class="jobs-form-grid">\n            <label class="job-field"><span>Producto del catálogo</span><select name="productoId" id="jobProduct"><option value="">Sin producto vinculado</option>${appState.products.map(p=>`<option value="${escapeText(p.id)}">${escapeText(p.codigo)} · ${escapeText(p.nombre)}</option>`).join('')}</select></label>\n            <label class="job-field"><span>Variante / color</span><select name="variantId" id="jobVariant"><option value="">Selecciona producto primero</option></select></label>\n            <label class="job-field"><span>Fecha comprometida de entrega</span><input name="fechaEntrega" type="date"></label>\n            <label class="job-field"><span>Seguimiento del pedido</span><select name="estadoPedido"><option value="recibido">Pedido recibido</option><option value="en_produccion">En producción</option><option value="listo_entrega">Listo para entregar</option><option value="entregado">Entregado</option><option value="cancelado">Cancelado</option></select></label>\n          </div>\n          <p class="job-help">Vincula aquí el producto y su variante para que producción, stock y ventas compartan el mismo registro. La fecha comprometida aparecerá en el seguimiento de entregas.</p>\n          <div class="jobs-subheading">Tipo de registro</div>
+          <div class="jobs-subheading">Pedido, producto y entrega</div>\n          <div class="jobs-form-grid">\n            <label class="job-field"><span>Producto del catálogo</span><select name="productoId" id="jobProduct"><option value="">Sin producto vinculado</option>${appState.products.map(p=>`<option value="${escapeText(p.id)}">${escapeText(p.codigo)} · ${escapeText(p.nombre)}</option>`).join('')}</select></label>\n            <label class="job-field"><span>Variante / color</span><select name="variantId" id="jobVariant"><option value="">Selecciona producto primero</option></select></label>\n            <label class="job-field"><span>Fecha comprometida de entrega</span><input name="fechaEntrega" type="date"></label>\n            <label class="job-field"><span>Seguimiento del pedido</span><select name="estadoPedido"><option value="cotizacion" selected>Cotización sin confirmar</option><option value="recibido">Pedido recibido</option><option value="en_produccion">En producción</option><option value="listo_entrega">Listo para entregar</option><option value="entregado">Entregado</option><option value="cancelado">Cancelado</option></select></label>\n          </div>\n          <p class="job-help">Vincula aquí el producto y su variante para que producción, stock y ventas compartan el mismo registro. La fecha comprometida aparecerá en el seguimiento de entregas.</p>\n          <div class="jobs-subheading">Tipo de registro</div>
           <div class="jobs-form-grid">
             <label class="job-field job-span-2"><span>Estado del trabajo</span><select name="estadoTrabajo"><option value="cotizacion" selected>Cotización (no descuenta inventario)</option><option value="pendiente">Aceptado / pendiente de producción</option><option value="realizado">Realizado (descuenta filamento)</option></select></label>
           </div>
@@ -457,6 +457,7 @@ export function renderJobsView(container) {
   const variantSelect=form.elements.variantId;
   function refreshJobVariants(selected='') { const product=appState.products.find(item=>item.id===productSelect.value); const variants=getProductVariants(product); variantSelect.innerHTML='<option value="">'+(variants.length?'Selecciona variante':'Sin variante')+'</option>'+variants.map(v=>`<option value="${escapeText(v.id)}">${escapeText(v.nombre)} · ${escapeText(v.codigo)}</option>`).join(''); variantSelect.required=variants.length>0; if(selected && variants.some(v=>v.id===selected)) variantSelect.value=selected; }
   productSelect.addEventListener('change',()=>refreshJobVariants());
+  form.elements.estadoTrabajo.addEventListener('change',()=>{if(form.elements.estadoTrabajo.value==='cotizacion')form.elements.estadoPedido.value='cotizacion';else if(form.elements.estadoTrabajo.value==='pendiente'&&form.elements.estadoPedido.value==='cotizacion')form.elements.estadoPedido.value='recibido';});
 
   function filamentRowMarkup(row = {}) {
     const options = ['<option value="manual">Costo manual / sin descuento</option>', ...inventoryState.materials
@@ -566,7 +567,7 @@ export function renderJobsView(container) {
     form.reset();
     form.elements.fecha.value = dateInput(Date.now());
     form.elements.fechaEntrega.value = '';
-    form.elements.estadoPedido.value = 'recibido';
+    form.elements.estadoPedido.value = 'cotizacion';
     productSelect.value = ''; refreshJobVariants();
     const settings = appState.settings || {};
     form.elements.precioKwh.value = String(settings.precioKwh ?? 0.70);
@@ -791,6 +792,7 @@ export function renderJobsView(container) {
       try {
         applyJobMaterials(job.id, job.data);
         job.data.estadoTrabajo = 'realizado';
+        if(job.data.estadoPedido!=='entregado')job.data.estadoPedido='listo_entrega';
         job.updatedAt = Date.now();
         saveAppState();
         window.dispatchEvent(new Event('inventory:updated'));
