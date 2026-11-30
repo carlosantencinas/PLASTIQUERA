@@ -643,6 +643,10 @@ export function renderJobsView(container) {
     const { data } = values();
     if (makeQuote) data.estadoTrabajo = 'cotizacion';
     if (!data.nombre) return;
+    const linkedProduct=appState.products.find(product=>product.id===data.productoId);
+    const linkedVariants=getProductVariants(linkedProduct);
+    if(linkedVariants.length&&!data.variantId){window.alert('Selecciona la variante del producto para vincular correctamente el trabajo.');return;}
+    if(data.variantId&&!linkedVariants.some(variant=>variant.id===data.variantId)){window.alert('La variante seleccionada no corresponde al producto.');return;}
     if (editingId) {
       const sold = appState.sales.filter(sale => sale.jobId === editingId).reduce((sum, sale) => sum + Number(sale.cantidad || 1), 0);
       if (data.piezasVendibles < sold) {
@@ -824,8 +828,10 @@ export function renderJobsView(container) {
           form.elements[key].value = key === 'fecha' ? dateInput(value) : value;
         }
       });
-      productSelect.value=job.data.productoId||''; refreshJobVariants(job.data.variantId||'');\n      if(job.data.fechaEntrega)form.elements.fechaEntrega.value=dateInput(job.data.fechaEntrega);
-      form.elements.estadoPedido.value=job.data.estadoPedido||'recibido';\n      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
+      productSelect.value=job.data.productoId||''; refreshJobVariants(job.data.variantId||'');
+      if(job.data.fechaEntrega)form.elements.fechaEntrega.value=dateInput(job.data.fechaEntrega);
+      form.elements.estadoPedido.value=job.data.estadoPedido||'recibido';
+      setFilamentRows(Array.isArray(job.data.materiales) && job.data.materiales.length
         ? job.data.materiales.map(item => ({ ...item, precioGramo: item.precioGramo ?? (Number(job.data.precioKg || 0) / 1000) }))
         : [{ materialId: job.data.materialId || 'manual', gramos: job.data.gramos, color: '', precioGramo: Number(job.data.precioKg || 0) / 1000 }]);
       container.querySelector('#jobFormTitle').textContent = 'Editar trabajo';
