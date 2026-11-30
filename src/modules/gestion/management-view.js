@@ -1101,7 +1101,7 @@ function attachSales(root) {
     variantSel.required=variants.length>0;
     const relatedJobs=product?appState.jobs.filter(item=>item.data?.productoId===product.id&&(!item.data?.estadoTrabajo||item.data.estadoTrabajo==='realizado')).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)):[];
     const selectedJob=jobSel.value;
-    jobSel.innerHTML='<option value="">Venta desde stock general</option>'+relatedJobs.map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);const available=Math.max(0,Number(item.data?.piezasVendibles??1)-sold);return '<option value="'+esc(item.id)+'">'+esc(item.data?.nombre||'Trabajo')+' · '+available+' disponibles</option>';}).join('');
+    jobSel.innerHTML='<option value="">Venta desde stock general</option>'+relatedJobs.map(item=>{const sold=appState.sales.filter(s=>s.jobId===item.id&&s.id!==editingSaleId).reduce((n,s)=>n+Number(s.cantidad||1),0);const available=Math.max(0,pieces(item)-sold);return '<option value="'+esc(item.id)+'">'+esc(item.data?.nombre||'Trabajo')+' · '+available+' disponibles</option>';}).join('');
     if(selectedJob&&relatedJobs.some(item=>item.id===selectedJob))jobSel.value=selectedJob;
     if(product){
       preview.hidden=false;
@@ -1115,7 +1115,7 @@ function attachSales(root) {
       root.querySelector('#sale-stock-help').textContent='Selecciona un producto para consultar su fotografía, variantes y existencias disponibles.';
     }
   };
-  prodSel.addEventListener('change',()=>{jobSel.value='';refreshSaleProduct();});
+  prodSel.addEventListener('change',()=>{jobSel.value='';form.elements.monto.value='';refreshSaleProduct();});
   jobSel.addEventListener('change',()=>{const selected=appState.jobs.find(item=>item.id===jobSel.value);if(selected?.data?.variantId)variantSel.value=selected.data.variantId;if(selected){const unit=Number(selected.calc?.precioUnitario||selected.calc?.precioVenta||0);const quantity=Math.max(1,Number(form.elements.cantidad.value||1));if(unit>0)form.elements.monto.value=(unit*quantity).toFixed(2);}});
   refreshSaleProduct();
   form.addEventListener('submit',async e=>{
