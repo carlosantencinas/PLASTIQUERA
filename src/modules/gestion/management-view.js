@@ -222,7 +222,8 @@ function products() {
   </section>`;
 }
 function clients() {
-  return `<div class="management-grid">
+  return `<div class="management-card client-ledger-intro"><div><p class="eyebrow">CARTERA DE CLIENTES</p><h3>Directorio e historial comercial</h3><p>Las cotizaciones y trabajos nuevos registran automáticamente al cliente. Desde aquí puedes consultar su actividad y situación de pagos.</p></div></div>
+  <div class="management-grid">
     <form class="management-card" id="client-form"><h3 id="client-form-title">Nuevo cliente o tienda</h3><input type="hidden" name="id">
       <label class="management-field">Tipo<select name="tipo"><option>Cliente</option><option>Tienda</option></select></label>
       <label class="management-field">Nombre<input name="nombre" required></label>
@@ -232,8 +233,9 @@ function clients() {
       <label class="management-field">Notas<textarea name="notas" rows="3"></textarea></label>
       <div class="management-actions"><button class="management-button" type="submit">Guardar</button><button class="management-button secondary" type="reset">Limpiar</button></div>
     </form>
-    <div class="management-card"><h3>Directorio</h3><input class="management-search" id="client-search" placeholder="Buscar por nombre, teléfono o notas"><div id="clients-table" class="management-table-wrap"></div><div id="client-history" class="client-history" hidden></div></div>
-  </div>`;
+    <div class="management-card"><div class="client-directory-heading"><h3>Clientes registrados</h3><span id="client-count"></span></div><input class="management-search" id="client-search" placeholder="Buscar por nombre, teléfono o notas"><div id="clients-table" class="management-table-wrap"></div></div>
+  </div>
+  <div id="client-history" class="management-card client-history" hidden></div>`;
 }
 
 function sales() {
@@ -480,11 +482,33 @@ function renderAssignments(root) {
     return `<label class="assignment-row"><span><b>${esc(j.data.nombre)}</b><small>${esc(j.data.cliente||'Sin cliente')} · ${pieces(j)} piezas vendibles</small></span><select data-job-product="${esc(j.id)}"><option value="">Sin producto</option>${[...appState.products].sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0)).map(p=>`<option value="${esc(p.id)}" ${selected===p.id?'selected':''}>${esc(p.codigo)} — ${esc(p.nombre)}</option>`).join('')}</select></label>`;
   }).join('')+'<button class="management-button" id="save-assignments">Guardar asignaciones</button>';
 }
+function clientLedger(client) {
+  const jobs=appState.jobs.filter(x=>x.data?.clientId===client.id);
+  const quotes=jobs.filter(x=>x.data?.estadoTrabajo==='cotizacion'||x.data?.estadoPedido==='cotizacion');
+  const completed=jobs.filter(x=>x.data?.estadoTrabajo==='realizado');
+  const sales=appState.sales.filter(x=>x.clientId===client.id);
+  const consignments=appState.consignments.filter(x=>x.clientId===client.id);
+  const quoteTotal=quotes.reduce((n,x)=>n+Number(x.calc?.precioVenta||0),0);
+  const jobPayments=jobs.flatMap(x=>Array.isArray(x.data?.pagos)?x.data.pagos:[]);
+  const paidJobs=jobPayments.reduce((n,p)=>n+Number(p.monto||0),0);
+  const salesTotal=sales.reduce((n,x)=>n+Number(x.monto||0),0);
+  const consPaid=consignments.reduce((n,x)=>n+Number(x.montoPagado||0),0);
+  const consDue=consignments.reduce((n,x)=>n+consignmentBalance(x).pending,0);
+  const activeJobs=jobs.filter(x=>x.data?.estadoTrabajo!=='cotizacion'&&x.data?.estadoPedido!=='cancelado');
+  const jobDue=activeJobs.reduce((n,x)=>{
+    const paid=(Array.isArray(x.data?.pagos)?x.data.pagos:[]).reduce((sum,p)=>sum+Number(p.monto||0),0);
+    const sold=sales.filter(s=>s.jobId===x.id).reduce((sum,s)=>sum+Number(s.monto||0),0);
+    return n+Math.max(0,Number(x.calc?.precioVenta||0)-paid-sold);
+  },0);
+  const totalPaid=paidJobs+salesTotal+consPaid;
+  return {jobs,quotes,completed,sales,consignments,quoteTotal,paidJobs,salesTotal,consPaid,consDue,jobDue,totalPaid,pending:jobDue+consDue};
+}
 function renderClientsTable(root, query='') {
   const q=query.toLowerCase();
   const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
+  const count=root.parentElement?.querySelector('#client-count');if(count)count.textContent=rows.length+' registros';
   if(!rows.length){root.innerHTML='<p class="management-empty">No hay clientes o tiendas que coincidan.</p>';return;}
-  root.innerHTML=`<table class="management-table"><thead><tr><th>Tipo</th><th>Nombre</th><th>Teléfono</th><th>Contacto</th><th>Dirección</th><th></th></tr></thead><tbody>${rows.map(c=>`<tr><td>${esc(c.tipo)}</td><td><b>${esc(c.nombre)}</b><small>${esc(c.notas)}</small></td><td>${esc(c.telefono)}</td><td>${esc(c.contacto)}</td><td>${esc(c.direccion)}</td><td><button class="management-link" data-client-history="${esc(c.id)}">Historial</button> <button class="management-link" data-client-edit="${esc(c.id)}">Editar</button> <button class="management-link danger" data-client-delete="${esc(c.id)}">Eliminar</button></td></tr>`).join('')}</tbody></table>`;
+  root.innerHTML=`<table class="management-table client-ledger-table"><thead><tr><th>Cliente</th><th>Cotizaciones</th><th>Trabajos realizados</th><th>Ventas</th><th>Pagado</th><th>Pendiente</th><th></th></tr></thead><tbody>${rows.map(c=>{const l=clientLedger(c);return `<tr><td><b>${esc(c.nombre)}</b><small>${esc(c.tipo)} · ${esc(c.telefono||'Sin teléfono')}</small></td><td>${l.quotes.length}<small>${money(l.quoteTotal)}</small></td><td>${l.completed.length}</td><td>${l.sales.length}<small>${money(l.salesTotal)}</small></td><td><b class="finance-positive">${money(l.totalPaid)}</b></td><td><b class="${l.pending>0?'finance-negative':'finance-positive'}">${money(l.pending)}</b></td><td><button class="management-link" data-client-history="${esc(c.id)}">Ver ficha</button> <button class="management-link" data-client-edit="${esc(c.id)}">Editar</button> <button class="management-link danger" data-client-delete="${esc(c.id)}">Eliminar</button></td></tr>`}).join('')}</tbody></table>`;
 }
 function getSaleQuoteBreakdown(sale) {
   if (sale?.cotizacionUnitSnapshot && typeof sale.cotizacionUnitSnapshot === 'object') {
@@ -1108,20 +1132,42 @@ function attachProducts(root) {
 }
 function attachClients(root) {
   const form=root.querySelector('#client-form');
-  form.addEventListener('submit',e=>{
+  form.addEventListener('submit',async e=>{
     e.preventDefault();const d=Object.fromEntries(new FormData(form));const name=d.nombre.trim();
-    if(appState.clients.some(c=>c.nombre.toLowerCase()===name.toLowerCase()&&c.id!==d.id)){if(!confirm('Ya existe un registro con ese nombre. ¿Guardar igualmente?'))return;}
-    const data={tipo:d.tipo,nombre:name,telefono:d.telefono.trim(),contacto:d.contacto.trim(),direccion:d.direccion.trim(),notas:d.notas.trim()};
-    if(d.id)Object.assign(appState.clients.find(c=>c.id===d.id),data);else appState.clients.push({id:makeId('cli'),...data,createdAt:Date.now()});
-    saveAppState();renderManagementView(root,'clients');notify('Registro guardado.');
+    const existing=appState.clients.find(c=>String(c.nombre||'').trim().toLocaleLowerCase('es')===name.toLocaleLowerCase('es')&&c.id!==d.id);
+    if(existing&&!confirm('Ya existe un registro con ese nombre. ¿Actualizar ese registro en lugar de crear un duplicado?'))return;
+    const data={tipo:d.tipo,nombre:name,telefono:d.telefono.trim(),contacto:d.contacto.trim(),direccion:d.direccion.trim(),notas:d.notas.trim(),updatedAt:Date.now()};
+    if(d.id)Object.assign(appState.clients.find(c=>c.id===d.id),data);
+    else if(existing)Object.assign(existing,data);
+    else appState.clients.push({id:makeId('cli'),...data,createdAt:Date.now()});
+    const saved=await saveAppState();if(!saved){alert('Firestore no confirmó el guardado.');return;}
+    renderManagementView(root,'clients');notify('Registro guardado.');
   });
+  form.addEventListener('reset',()=>setTimeout(()=>{root.querySelector('#client-form-title').textContent='Nuevo cliente o tienda';},0));
   root.querySelector('#client-search').addEventListener('input',e=>renderClientsTable(root.querySelector('#clients-table'),e.target.value));
   root.querySelector('#clients-table').addEventListener('click',e=>{
     const history=e.target.closest('[data-client-history]'),edit=e.target.closest('[data-client-edit]'),del=e.target.closest('[data-client-delete]');
-    if(history){const client=appState.clients.find(x=>x.id===history.dataset.clientHistory);if(!client)return;const jobs=appState.jobs.filter(x=>x.data?.clientId===client.id);const sales=appState.sales.filter(x=>x.clientId===client.id);const consignments=appState.consignments.filter(x=>x.clientId===client.id);const total=sales.reduce((n,x)=>n+Number(x.monto||0),0);const panel=root.querySelector('#client-history');panel.hidden=false;panel.innerHTML=`<h3>Historial de ${esc(client.nombre)}</h3><div class="client-history-stats"><span>${jobs.length} trabajos</span><span>${sales.length} ventas · ${money(total)}</span><span>${consignments.length} consignaciones</span></div><ul>${jobs.map(x=>`<li>Trabajo: ${esc(x.data.nombre)} · ${dateText(x.data.fecha)}</li>`).concat(sales.map(x=>`<li>Venta: ${esc(x.productoNombre||x.jobNombre||'Venta')} · ${money(x.monto)} · ${dateText(x.fecha)}</li>`),consignments.map(x=>`<li>Consignación: ${esc(x.productoNombre)} · ${x.cantidad} unidades · ${dateText(x.fecha)}</li>`)).join('')||'<li>Sin movimientos vinculados.</li>'}</ul>`;return;}
-    if(edit){const c=appState.clients.find(x=>x.id===edit.dataset.clientEdit);Object.entries(c).forEach(([k,v])=>{if(form.elements[k])form.elements[k].value=v??'';});root.querySelector('#client-form-title').textContent='Editar registro';}
-    if(del){if(!confirm('¿Eliminar este registro? Las ventas y consignaciones existentes se conservan.'))return;appState.clients=appState.clients.filter(c=>c.id!==del.dataset.clientDelete);saveAppState();renderManagementView(root,'clients');notify('Registro eliminado.');}
+    if(history){
+      const client=appState.clients.find(x=>x.id===history.dataset.clientHistory);if(!client)return;
+      const l=clientLedger(client),panel=root.querySelector('#client-history');panel.hidden=false;
+      const jobRows=l.jobs.sort((a,b)=>Number(b.createdAt||b.data?.fecha||0)-Number(a.createdAt||a.data?.fecha||0)).map(x=>{
+        const state=x.data?.estadoTrabajo||'realizado',paid=(x.data?.pagos||[]).reduce((n,p)=>n+Number(p.monto||0),0),due=Math.max(0,Number(x.calc?.precioVenta||0)-paid-l.sales.filter(s=>s.jobId===x.id).reduce((n,s)=>n+Number(s.monto||0),0));
+        return `<tr><td>${esc(x.data?.nombre||'Trabajo')}</td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td>${money(paid)}</td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td></tr>`;
+      }).join('');
+      const salesRows=l.sales.sort((a,b)=>Number(b.createdAt||b.fecha||0)-Number(a.createdAt||a.fecha||0)).map(x=>`<tr><td>${esc(x.productoNombre||x.jobNombre||'Venta')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||1)}</td><td>${money(x.monto)}</td><td class="finance-positive">Registrada</td></tr>`).join('');
+      const consRows=l.consignments.map(x=>`<tr><td>${esc(x.productoNombre||'Consignación')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||0)}</td><td>${money(x.montoPagado||0)}</td><td class="${consignmentBalance(x).pending>0?'finance-negative':'finance-positive'}">${money(consignmentBalance(x).pending)}</td></tr>`).join('');
+      panel.innerHTML=`<div class="client-history-heading"><div><p class="eyebrow">FICHA DEL CLIENTE</p><h3>${esc(client.nombre)}</h3><p>${esc(client.telefono||'Sin teléfono')} · ${esc(client.direccion||'Sin dirección')}</p></div><button type="button" class="management-button secondary" data-client-history-close>Cerrar ficha</button></div>
+        <div class="client-history-stats"><article><span>COTIZACIONES</span><b>${l.quotes.length}</b><small>${money(l.quoteTotal)}</small></article><article><span>TRABAJOS REALIZADOS</span><b>${l.completed.length}</b></article><article><span>VENTAS</span><b>${l.sales.length}</b><small>${money(l.salesTotal)}</small></article><article><span>TOTAL PAGADO</span><b class="finance-positive">${money(l.totalPaid)}</b></article><article><span>SALDO PENDIENTE</span><b class="${l.pending>0?'finance-negative':'finance-positive'}">${money(l.pending)}</b></article></div>
+        <h4>Cotizaciones y trabajos</h4><div class="management-table-wrap"><table class="management-table"><thead><tr><th>Trabajo</th><th>Estado</th><th>Fecha</th><th>Total</th><th>Pagado</th><th>Saldo</th></tr></thead><tbody>${jobRows||'<tr><td colspan="6">Sin cotizaciones ni trabajos registrados.</td></tr>'}</tbody></table></div>
+        <h4>Ventas</h4><div class="management-table-wrap"><table class="management-table"><thead><tr><th>Producto</th><th>Fecha</th><th>Cantidad</th><th>Monto</th><th>Estado</th></tr></thead><tbody>${salesRows||'<tr><td colspan="5">Sin ventas registradas.</td></tr>'}</tbody></table></div>
+        <h4>Consignaciones y cobros</h4><div class="management-table-wrap"><table class="management-table"><thead><tr><th>Producto</th><th>Fecha</th><th>Unidades</th><th>Pagado</th><th>Pendiente</th></tr></thead><tbody>${consRows||'<tr><td colspan="5">Sin consignaciones.</td></tr>'}</tbody></table></div>
+        <p class="management-help">Las cotizaciones se muestran como referencia y no se suman a las deudas hasta que el trabajo sea aceptado. Las ventas registradas se consideran cobradas según el registro actual.</p>`;
+      return;
+    }
+    if(edit){const c=appState.clients.find(x=>x.id===edit.dataset.clientEdit);Object.entries(c).forEach(([k,v])=>{if(form.elements[k])form.elements[k].value=v??'';});root.querySelector('#client-form-title').textContent='Editar registro';form.scrollIntoView({behavior:'smooth',block:'start'});}
+    if(del){const l=clientLedger(appState.clients.find(c=>c.id===del.dataset.clientDelete));if((l?.jobs.length||l?.sales.length||l?.consignments.length)&&!confirm('Este cliente tiene movimientos asociados. Se conservarán, pero quedarán sin ficha vinculada. ¿Eliminar el cliente?'))return;if(!confirm('¿Eliminar este registro de cliente?'))return;appState.clients=appState.clients.filter(c=>c.id!==del.dataset.clientDelete);const saved=await saveAppState();if(!saved){alert('Firestore no confirmó el cambio.');return;}renderManagementView(root,'clients');notify('Registro eliminado.');}
   });
+  root.querySelector('#client-history').addEventListener('click',e=>{if(e.target.closest('[data-client-history-close]'))root.querySelector('#client-history').hidden=true;});
 }
 function attachSales(root) {
   const form=root.querySelector('#sale-form'), prodSel=form.elements.productoId, variantSel=form.elements.variantId, jobIdInput=form.elements.jobId;
