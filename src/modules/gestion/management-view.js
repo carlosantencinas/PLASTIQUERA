@@ -484,8 +484,9 @@ function renderAssignments(root) {
 }
 function clientLedger(client) {
   const jobs=appState.jobs.filter(x=>x.data?.clientId===client.id);
-  const quotes=jobs.filter(x=>x.data?.estadoTrabajo==='cotizacion');
-  const completed=jobs.filter(x=>x.data?.estadoTrabajo==='realizado');
+  const isQuote=job=>job.data?.estadoTrabajo==='cotizacion'||job.data?.estadoPedido==='cotizacion';
+  const quotes=jobs.filter(isQuote);
+  const completed=jobs.filter(x=>x.data?.estadoTrabajo==='realizado'&&!isQuote(x));
   const sales=appState.sales.filter(x=>x.clientId===client.id);
   const consignments=appState.consignments.filter(x=>x.clientId===client.id);
   const quoteTotal=quotes.reduce((n,x)=>n+Number(x.calc?.precioVenta||0),0);
@@ -494,7 +495,7 @@ function clientLedger(client) {
   const salesTotal=sales.reduce((n,x)=>n+Number(x.monto||0),0);
   const consPaid=consignments.reduce((n,x)=>n+Number(x.montoPagado||0),0);
   const consDue=consignments.reduce((n,x)=>n+consignmentBalance(x).pending,0);
-  const activeJobs=jobs.filter(x=>x.data?.estadoTrabajo!=='cotizacion'&&x.data?.estadoPedido!=='cancelado');
+  const activeJobs=jobs.filter(x=>!isQuote(x)&&x.data?.estadoPedido!=='cancelado');
   const jobDue=activeJobs.reduce((n,x)=>{
     const paid=(Array.isArray(x.data?.pagos)?x.data.pagos:[]).reduce((sum,p)=>sum+Number(p.monto||0),0);
     const sold=sales.filter(s=>s.jobId===x.id).reduce((sum,s)=>sum+Number(s.monto||0),0);
@@ -504,6 +505,65 @@ function clientLedger(client) {
   const totalPaid=paidJobs+salesCollected+consPaid;
   return {jobs,quotes,completed,sales,consignments,quoteTotal,paidJobs,salesTotal,consPaid,consDue,jobDue,totalPaid,pending:jobDue+consDue};
 }
+async function syncHistoricalClientRecords(root) {
+  const originalClients=appState.clients.slice();
+  const assignments=[];
+  const created={Cliente:0,Tienda:0};
+  const linked={jobs:0,sales:0,consignments:0};
+  const normalize=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLocaleLowerCase('es');
+  const findOrCreate=(rawName,type,recordDate)=>{
+    const name=String(rawName??'').trim();
+    const key=normalize(name);
+    if(!key)return null;
+    const matches=appState.clients.filter(client=>normalize(client.nombre)===key&&(type==='Tienda'?client.tipo==='Tienda':client.tipo!=='Tienda'));
+    if(matches.length===1)return matches[0];
+    if(matches.length>1)return null;
+    const client={id:makeId('cli'),tipo:type,nombre:name,telefono:'',contacto:'',direccion:'',notas:'',createdAt:Date.now(),updatedAt:Date.now()};
+    appState.clients.push(client);
+    created[type]=(created[type]||0)+1;
+    return client;
+  };
+  const assign=(record,field,client,kind)=>{
+    if(!record||record[field]||!client)return;
+    assignments.push({record,field,previous:record[field]});
+    record[field]=client.id;
+    linked[kind]++;
+  };
+  appState.jobs.forEach(job=>{
+    if(!job?.data||job.data.clientId)return;
+    const client=findOrCreate(job.data.cliente,'Cliente',job.data.fecha||job.createdAt);
+    assign(job.data,'clientId',client,'jobs');
+  });
+  appState.sales.forEach(sale=>{
+    if(!sale||sale.clientId)return;
+    const client=findOrCreate(sale.cliente,'Cliente',sale.fecha||sale.createdAt);
+    assign(sale,'clientId',client,'sales');
+  });
+  appState.consignments.forEach(item=>{
+    if(!item||item.clientId)return;
+    const client=findOrCreate(item.tienda,'Tienda',item.fecha||item.createdAt);
+    assign(item,'clientId',client,'consignments');
+  });
+  const total=linked.jobs+linked.sales+linked.consignments;
+  const createdTotal=created.Cliente+created.Tienda;
+  if(!total&&!createdTotal)return;
+  try{
+    const saved=await saveAppState();
+    if(!saved)throw new Error('Firestore no confirmó la sincronización.');
+    if(root?.isConnected){
+      renderClientsTable(root.querySelector('#clients-table'),root.querySelector('#client-search')?.value||'');
+      const history=root.querySelector('#client-history');
+      if(history)history.hidden=true;
+      notify('Historial recuperado: '+createdTotal+' clientes/tiendas creados y '+total+' registros vinculados.');
+    }
+  }catch(error){
+    assignments.forEach(({record,field,previous})=>{if(previous===undefined)delete record[field];else record[field]=previous;});
+    appState.clients=originalClients;
+    console.error('No se pudo sincronizar el historial de clientes:',error);
+    if(root?.isConnected)notify('No se pudo guardar la recuperación en Firebase. No se conservaron cambios parciales.');
+  }
+}
+
 function renderClientsTable(root, query='') {
   const q=query.toLowerCase();
   const rows=appState.clients.filter(c=>[c.nombre,c.telefono,c.notas,c.tipo].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(b.createdAt||b.updatedAt||0)-Number(a.createdAt||a.updatedAt||0));
@@ -1152,7 +1212,7 @@ function attachClients(root) {
       const client=appState.clients.find(x=>x.id===history.dataset.clientHistory);if(!client)return;
       const l=clientLedger(client),panel=root.querySelector('#client-history');panel.hidden=false;
       const jobRows=l.jobs.sort((a,b)=>Number(b.createdAt||b.data?.fecha||0)-Number(a.createdAt||a.data?.fecha||0)).map(x=>{
-        const state=x.data?.estadoTrabajo||'realizado',paid=(x.data?.pagos||[]).reduce((n,p)=>n+Number(p.monto||0),0),due=Math.max(0,Number(x.calc?.precioVenta||0)-paid-l.sales.filter(s=>s.jobId===x.id).reduce((n,s)=>n+Number(s.monto||0),0));
+        const state=x.data?.estadoTrabajo==='cotizacion'||x.data?.estadoPedido==='cotizacion'?'cotizacion':x.data?.estadoTrabajo||'realizado',paid=(x.data?.pagos||[]).reduce((n,p)=>n+Number(p.monto||0),0),due=Math.max(0,Number(x.calc?.precioVenta||0)-paid-l.sales.filter(s=>s.jobId===x.id).reduce((n,s)=>n+Number(s.monto||0),0));
         return `<tr><td>${esc(x.data?.nombre||'Trabajo')}</td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td>${money(paid)}</td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td></tr>`;
       }).join('');
       const salesRows=l.sales.sort((a,b)=>Number(b.createdAt||b.fecha||0)-Number(a.createdAt||a.fecha||0)).map(x=>`<tr><td>${esc(x.productoNombre||x.jobNombre||'Venta')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||1)}</td><td>${money(x.monto)}</td><td class="finance-positive">Registrada</td></tr>`).join('');
@@ -1393,7 +1453,7 @@ export function renderManagementView(container, section='dashboard') {
   active=section;container.innerHTML=shell(section);
   attachBackup(container);
   if(section==='products'){renderProductsTable(container.querySelector('#products-table'));attachProducts(container);}
-  if(section==='clients'){renderClientsTable(container.querySelector('#clients-table'));attachClients(container);}
+  if(section==='clients'){renderClientsTable(container.querySelector('#clients-table'));attachClients(container);syncHistoricalClientRecords(container);}
   if(section==='sales'){renderSalesTable(container.querySelector('#sales-table'));attachSales(container);}
   if(section==='consignments'){renderConsignments(container.querySelector('#consignments-table'));attachConsignments(container);}
   if(section==='finance')attachFinance(container);
