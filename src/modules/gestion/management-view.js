@@ -1145,7 +1145,7 @@ function attachClients(root) {
   });
   form.addEventListener('reset',()=>setTimeout(()=>{root.querySelector('#client-form-title').textContent='Nuevo cliente o tienda';},0));
   root.querySelector('#client-search').addEventListener('input',e=>renderClientsTable(root.querySelector('#clients-table'),e.target.value));
-  root.querySelector('#clients-table').addEventListener('click',e=>{
+  root.querySelector('#clients-table').addEventListener('click',async e=>{
     const history=e.target.closest('[data-client-history]'),edit=e.target.closest('[data-client-edit]'),del=e.target.closest('[data-client-delete]');
     if(history){
       const client=appState.clients.find(x=>x.id===history.dataset.clientHistory);if(!client)return;
