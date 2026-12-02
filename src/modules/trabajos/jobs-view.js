@@ -72,7 +72,7 @@ function readForm(form) {
   return {
     nombre: String(fd.get('nombre') || '').trim(),
     cliente: String(fd.get('cliente') || '').trim(),
-    clientId: (() => { const name = String(fd.get('cliente') || '').trim().toLocaleLowerCase('es'); const matches = appState.clients.filter(client => String(client.nombre || '').trim().toLocaleLowerCase('es') === name); return matches.length === 1 ? matches[0].id : null; })(),
+    clientId: null,
     fecha,
     descripcion: String(fd.get('descripcion') || '').trim(),
     estadoTrabajo: String(fd.get('estadoTrabajo') || 'cotizacion'),
@@ -381,7 +381,7 @@ export function renderJobsView(container) {
           <div class="jobs-card-heading"><div><p class="eyebrow">NUEVO REGISTRO</p><h3 id="jobFormTitle">Nuevo trabajo o cotización</h3></div><span class="jobs-step">01</span></div>
           <div class="jobs-form-grid">
             <label class="job-field job-span-2"><span>Nombre del trabajo *</span><input name="nombre" required placeholder="Ej. Soporte para celular x3"></label>
-            <label class="job-field"><span>Cliente / solicitado por</span><input name="cliente" placeholder="Nombre del cliente"></label>
+            <label class="job-field"><span>Cliente / solicitado por</span><input name="cliente" list="job-client-list" placeholder="Busca o escribe un cliente"><datalist id="job-client-list">${appState.clients.filter(c=>c.tipo!=='Tienda').sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es')).map(c=>`<option value="${escapeText(c.nombre)}"></option>`).join('')}</datalist><small class="job-help">Si es un cliente nuevo, se registrará automáticamente al guardar la cotización o el trabajo.</small></label>
             <label class="job-field"><span>Fecha del trabajo</span><input name="fecha" type="date"></label>
             <label class="job-field job-span-2"><span>Descripción / notas</span><textarea name="descripcion" rows="2" placeholder="Color, acabado, referencias…"></textarea></label>
           <div class="job-field job-span-2 quote-reference-upload"><span>Imagen de referencia (opcional)</span><label class="quote-reference-drop" id="quoteReferenceDrop"><input type="file" id="quoteReferenceFile" accept="image/*" hidden><strong>Pega una imagen con Ctrl + V o haz clic para seleccionarla</strong><small>Se adjuntará al reporte PDF de cotización.</small></label><div class="quote-reference-preview" id="quoteReferencePreview" hidden></div></div>
@@ -644,6 +644,15 @@ export function renderJobsView(container) {
     const { data } = values();
     if (makeQuote) data.estadoTrabajo = 'cotizacion';
     if (!data.nombre) return;
+    const clientName=String(data.cliente||'').trim();
+    if(clientName){
+      let client=appState.clients.find(item=>String(item.nombre||'').trim().toLocaleLowerCase('es')===clientName.toLocaleLowerCase('es')&&item.tipo!=='Tienda');
+      if(!client){
+        client={id:globalThis.crypto?.randomUUID?.()??'cli_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),tipo:'Cliente',nombre:clientName,telefono:'',contacto:'',direccion:'',notas:'',createdAt:Date.now(),source:'job-form'};
+        appState.clients.push(client);
+      }
+      data.clientId=client.id;
+    }
     const linkedProduct=appState.products.find(product=>product.id===data.productoId);
     const linkedVariants=getProductVariants(linkedProduct);
     if(linkedVariants.length&&!data.variantId){window.alert('Selecciona la variante del producto para vincular correctamente el trabajo.');return;}
