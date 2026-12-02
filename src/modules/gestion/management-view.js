@@ -484,7 +484,7 @@ function renderAssignments(root) {
 }
 function clientLedger(client) {
   const jobs=appState.jobs.filter(x=>x.data?.clientId===client.id);
-  const quotes=jobs.filter(x=>x.data?.estadoTrabajo==='cotizacion'||x.data?.estadoPedido==='cotizacion');
+  const quotes=jobs.filter(x=>x.data?.estadoTrabajo==='cotizacion');
   const completed=jobs.filter(x=>x.data?.estadoTrabajo==='realizado');
   const sales=appState.sales.filter(x=>x.clientId===client.id);
   const consignments=appState.consignments.filter(x=>x.clientId===client.id);
@@ -500,7 +500,7 @@ function clientLedger(client) {
     const sold=sales.filter(s=>s.jobId===x.id).reduce((sum,s)=>sum+Number(s.monto||0),0);
     return n+Math.max(0,Number(x.calc?.precioVenta||0)-paid-sold);
   },0);
-  const totalPaid=paidJobs+salesTotal+consPaid;
+  const salesCollected=sales.reduce((n,sale)=>{const job=sale.jobId?jobs.find(item=>item.id===sale.jobId):null;const paidBefore=job?(job.data?.pagos||[]).filter(payment=>Number(payment.fecha||0)<=Number(sale.fecha||0)).reduce((sum,payment)=>sum+Number(payment.monto||0),0):0;return n+Math.max(0,Number(sale.monto||0)-paidBefore);},0);\n  const totalPaid=paidJobs+salesCollected+consPaid;
   return {jobs,quotes,completed,sales,consignments,quoteTotal,paidJobs,salesTotal,consPaid,consDue,jobDue,totalPaid,pending:jobDue+consDue};
 }
 function renderClientsTable(root, query='') {
