@@ -490,7 +490,15 @@ function clientNameSimilarity(a,b) {
   const left=normalizeClientName(a),right=normalizeClientName(b);
   if(!left||!right)return 0;
   if(left===right)return 1;
-  if(left.split(' ').sort().join(' ')===right.split(' ').sort().join(' '))return 0.99;
+  const leftTokens=[...new Set(left.split(' ').filter(token=>token.length>=3))];
+  const rightTokens=[...new Set(right.split(' ').filter(token=>token.length>=3))];
+  const shared=leftTokens.filter(token=>rightTokens.includes(token));
+  // Un nombre corto contenido en uno compuesto también es una coincidencia útil:
+  // "Pablo" debe aparecer como posible duplicado de "Juan Pablo".
+  if(shared.length){
+    const overlap=shared.length/Math.max(1,Math.min(leftTokens.length,rightTokens.length));
+    if(overlap>=0.5)return Math.min(0.98,0.86+overlap*0.12);
+  }
   if(Math.min(left.length,right.length)<5)return 0;
   const prev=Array.from({length:right.length+1},(_,i)=>i);
   for(let i=1;i<=left.length;i++){
@@ -501,8 +509,7 @@ function clientNameSimilarity(a,b) {
       diagonal=above;
     }
   }
-  const distance=prev[right.length];
-  return 1-distance/Math.max(left.length,right.length);
+  return 1-prev[right.length]/Math.max(left.length,right.length);
 }
 function findPossibleClientDuplicates() {
   const clients=appState.clients.filter(client=>client?.nombre);
@@ -510,9 +517,7 @@ function findPossibleClientDuplicates() {
   for(let i=0;i<clients.length;i++)for(let j=i+1;j<clients.length;j++){
     if((clients[i].tipo||'Cliente')!==(clients[j].tipo||'Cliente'))continue;
     const score=clientNameSimilarity(clients[i].nombre,clients[j].nombre);
-    if(score>=0.86){
-      pairs.push({a:clients[i],b:clients[j],score});
-    }
+    if(score>=0.86)pairs.push({a:clients[i],b:clients[j],score});
   }
   return pairs.sort((x,y)=>y.score-x.score);
 }
@@ -1298,7 +1303,11 @@ function attachClients(root) {
       alert('No se pudo guardar la ficha: '+error.message);
     }
   });
-  form.addEventListener('reset',()=>setTimeout(()=>{root.querySelector('#client-form-title').textContent='Nuevo cliente o tienda';},0));
+  form.addEventListener('reset',()=>setTimeout(()=>{
+    root.querySelector('#client-form-title').textContent='Nuevo cliente o tienda';
+    const submit=form.querySelector('button[type="submit"]');
+    if(submit)submit.textContent='Guardar';
+  },0));
   root.querySelector('#client-search').addEventListener('input',e=>renderClientsTable(root.querySelector('#clients-table'),e.target.value));
   root.querySelector('#clients-table').addEventListener('click',async e=>{
     const history=e.target.closest('[data-client-history]'),edit=e.target.closest('[data-client-edit]'),del=e.target.closest('[data-client-delete]');
@@ -1319,7 +1328,23 @@ function attachClients(root) {
         <p class="management-help">Las cotizaciones se muestran como referencia y no se suman a las deudas hasta que el trabajo sea aceptado. Las ventas registradas se consideran cobradas según el registro actual.</p>`;
       return;
     }
-    if(edit){const c=appState.clients.find(x=>x.id===edit.dataset.clientEdit);Object.entries(c).forEach(([k,v])=>{if(form.elements[k])form.elements[k].value=v??'';});root.querySelector('#client-form-title').textContent='Editar registro';form.scrollIntoView({behavior:'smooth',block:'start'});}
+    if(edit){
+      const c=appState.clients.find(x=>x.id===edit.dataset.clientEdit);
+      if(!c)return;
+      // Carga explícita de campos para evitar fallos de acceso por nombre en form.elements.
+      form.elements.id.value=String(c.id||'');
+      form.elements.tipo.value=c.tipo||'Cliente';
+      form.elements.nombre.value=c.nombre||'';
+      form.elements.telefono.value=c.telefono||'';
+      form.elements.contacto.value=c.contacto||'';
+      form.elements.direccion.value=c.direccion||'';
+      form.elements.notas.value=c.notas||'';
+      root.querySelector('#client-form-title').textContent='Editar registro: '+c.nombre;
+      const submit=form.querySelector('button[type="submit"]');
+      if(submit)submit.textContent='Guardar cambios';
+      form.scrollIntoView({behavior:'smooth',block:'start'});
+      form.elements.nombre.focus();
+    }
     if(del){const l=clientLedger(appState.clients.find(c=>c.id===del.dataset.clientDelete));if((l?.jobs.length||l?.sales.length||l?.consignments.length)&&!confirm('Este cliente tiene movimientos asociados. Se conservarán, pero quedarán sin ficha vinculada. ¿Eliminar el cliente?'))return;if(!confirm('¿Eliminar este registro de cliente?'))return;appState.clients=appState.clients.filter(c=>c.id!==del.dataset.clientDelete);const saved=await saveAppState();if(!saved){alert('Firestore no confirmó el cambio.');return;}renderManagementView(root,'clients');notify('Registro eliminado.');}
   });
   root.querySelector('#client-history').addEventListener('click',e=>{if(e.target.closest('[data-client-history-close]'))root.querySelector('#client-history').hidden=true;});
