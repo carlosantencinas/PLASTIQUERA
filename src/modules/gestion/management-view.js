@@ -1407,7 +1407,17 @@ function attachClients(root) {
       catch(error){Object.assign(payment,previous);alert('No se pudo guardar el pago: '+error.message);}
     }
   });
-  root.querySelector('#client-duplicates').addEventListener('click',e=>{
+  root.querySelector('#client-duplicates').addEventListener('click',async e=>{
+    const dismiss=e.target.closest('[data-client-similarity-dismiss]');
+    if(dismiss){
+      const a=appState.clients.find(c=>c.id===dismiss.dataset.clientSimilarityDismiss),other=dismiss.dataset.clientSimilarityOther;
+      if(!a||!appState.clients.some(c=>c.id===other))return;
+      const previous=Array.isArray(a.similarityExclusions)?[...a.similarityExclusions]:[];
+      a.similarityExclusions=[...new Set([...previous,other])];
+      try{if(!await saveAppState())throw new Error('Firestore no confirmó el cambio.');renderClientDuplicates(root.querySelector('#client-duplicates'));notify('Coincidencia marcada como personas diferentes.');}
+      catch(error){a.similarityExclusions=previous;alert('No se pudo guardar la exclusión: '+error.message);}
+      return;
+    }
     const merge=e.target.closest('[data-client-merge-primary]');
     if(merge)mergeClientRecords(merge.dataset.clientMergePrimary,merge.dataset.clientMergeDuplicate,root);
   });
