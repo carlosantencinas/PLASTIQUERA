@@ -510,7 +510,7 @@ function findPossibleClientDuplicates() {
   for(let i=0;i<clients.length;i++)for(let j=i+1;j<clients.length;j++){
     if((clients[i].tipo||'Cliente')!==(clients[j].tipo||'Cliente'))continue;
     const score=clientNameSimilarity(clients[i].nombre,clients[j].nombre);
-    if(score>=0.86&&normalizeClientName(clients[i].nombre)!==normalizeClientName(clients[j].nombre)){
+    if(score>=0.86){
       pairs.push({a:clients[i],b:clients[j],score});
     }
   }
@@ -624,6 +624,7 @@ async function syncHistoricalClientRecords(root) {
     if(!saved)throw new Error('Firestore no confirmó la sincronización.');
     if(root?.isConnected){
       renderClientsTable(root.querySelector('#clients-table'),root.querySelector('#client-search')?.value||'');
+      renderClientDuplicates(root.querySelector('#client-duplicates'));
       const history=root.querySelector('#client-history');
       if(history)history.hidden=true;
       notify('Historial recuperado: '+createdTotal+' clientes/tiendas creados y '+total+' registros vinculados.');
@@ -1273,20 +1274,27 @@ function attachClients(root) {
     const target=d.id?appState.clients.find(c=>c.id===d.id):existing;
     const previousName=target?.nombre||'';
     const snapshot=target?{...target}:null;
+    const linkedJobs=target?appState.jobs.filter(job=>job.data?.clientId===target.id).map(job=>({job,nombre:job.data.cliente})): [];
+    const linkedSales=target?appState.sales.filter(sale=>sale.clientId===target.id).map(sale=>({sale,nombre:sale.cliente})): [];
+    const linkedConsignments=target?appState.consignments.filter(item=>item.clientId===target.id).map(item=>({item,nombre:item.tienda})): [];
+    const createdClient=target?null:{id:makeId('cli')};
     const data={tipo:d.tipo,nombre:name,telefono:d.telefono.trim(),contacto:d.contacto.trim(),direccion:d.direccion.trim(),notas:d.notas.trim(),updatedAt:Date.now()};
     if(target)Object.assign(target,data);
-    else appState.clients.push({id:makeId('cli'),...data,createdAt:Date.now()});
+    else appState.clients.push({...createdClient,...data,createdAt:Date.now()});
     if(target&&normalizeClientName(previousName)!==normalizeClientName(name)){
-      appState.jobs.filter(job=>job.data?.clientId===target.id).forEach(job=>{job.data.cliente=name;});
-      appState.sales.filter(sale=>sale.clientId===target.id).forEach(sale=>{sale.cliente=name;});
-      appState.consignments.filter(item=>item.clientId===target.id).forEach(item=>{item.tienda=name;});
+      linkedJobs.forEach(({job})=>{job.data.cliente=name;});
+      linkedSales.forEach(({sale})=>{sale.cliente=name;});
+      linkedConsignments.forEach(({item})=>{item.tienda=name;});
     }
     try{
       const saved=await saveAppState();if(!saved)throw new Error('Firestore no confirmó el guardado.');
       renderManagementView(root,'clients');notify('Ficha actualizada. El historial, los pagos y los trabajos siguen vinculados.');
     }catch(error){
       if(target)Object.assign(target,snapshot);
-      else appState.clients=appState.clients.filter(client=>client.nombre!==name);
+      else appState.clients=appState.clients.filter(client=>client.id!==createdClient.id);
+      linkedJobs.forEach(({job,nombre})=>{job.data.cliente=nombre;});
+      linkedSales.forEach(({sale,nombre})=>{sale.cliente=nombre;});
+      linkedConsignments.forEach(({item,nombre})=>{item.tienda=nombre;});
       alert('No se pudo guardar la ficha: '+error.message);
     }
   });
