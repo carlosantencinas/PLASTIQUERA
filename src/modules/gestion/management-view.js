@@ -72,7 +72,7 @@ function createVariantForBatch(product, materialIds) {
   const existing=getProductVariants(product).find(variant=>Array.isArray(variant.materialIds)&&[...variant.materialIds].sort().join('|')===ids.join('|'));
   if(existing)return existing;
   const names=ids.map(id=>inventoryState.materials.find(item=>item.id===id)?.nombre||'Filamento').join(' + ');
-  const suffix=names.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,18)||'COLOR';
+  const suffix=names.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,18)||'COLOR';
   const base=String(product.codigo)+'-'+suffix;
   let code=base,index=2;
   while(!isProductCodeAvailable(code,appState.products))code=base+'-'+index++;
@@ -315,7 +315,7 @@ function nextProductCode(prefix, colorCode = null) {
   return buildProductCode(prefix, colorCode || filamentColorCode(material), appState.products);
 }
 function nextVariantCode(product, name) {
-  const suffix = String(name || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+  const suffix = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'VARIANTE';
   const base = String(product?.codigo || 'AM3D') + '-' + suffix;
   let code = base;
@@ -484,7 +484,7 @@ function renderAssignments(root) {
   }).join('')+'<button class="management-button" id="save-assignments">Guardar asignaciones</button>';
 }
 function normalizeClientName(value) {
-  return String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('es').replace(/[^a-z0-9\\s]/g,' ').replace(/\\s+/g,' ').trim();
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
 }
 function clientNameSimilarity(a,b) {
   const left=normalizeClientName(a),right=normalizeClientName(b);
@@ -582,7 +582,7 @@ async function syncHistoricalClientRecords(root) {
   const assignments=[];
   const created={Cliente:0,Tienda:0};
   const linked={jobs:0,sales:0,consignments:0};
-  const normalize=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLocaleLowerCase('es');
+  const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('es');
   const findOrCreate=(rawName,type,recordDate)=>{
     const name=String(rawName??'').trim();
     const key=normalize(name);
