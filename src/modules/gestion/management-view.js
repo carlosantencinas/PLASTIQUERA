@@ -516,15 +516,18 @@ function findPossibleClientDuplicates() {
   const pairs=[];
   for(let i=0;i<clients.length;i++)for(let j=i+1;j<clients.length;j++){
     if((clients[i].tipo||'Cliente')!==(clients[j].tipo||'Cliente'))continue;
-    const score=clientNameSimilarity(clients[i].nombre,clients[j].nombre);
-    if(score>=0.86)pairs.push({a:clients[i],b:clients[j],score});
+    const a=clients[i],b=clients[j];
+    const excluded=(Array.isArray(a.similarityExclusions)&&a.similarityExclusions.includes(b.id))||(Array.isArray(b.similarityExclusions)&&b.similarityExclusions.includes(a.id));
+    if(excluded)continue;
+    const score=clientNameSimilarity(a.nombre,b.nombre);
+    if(score>=0.86)pairs.push({a,b,score});
   }
   return pairs.sort((x,y)=>y.score-x.score);
 }
 function renderClientDuplicates(root) {
   if(!root)return;
   const pairs=findPossibleClientDuplicates();
-  root.innerHTML=pairs.length?'<div class="client-duplicates-heading"><div><p class="eyebrow">REVISIÓN DE IDENTIDAD</p><h3>Posibles clientes duplicados</h3><p>Comprueba si son la misma persona. La similitud del nombre no basta para unirlos.</p></div><span>'+pairs.length+' coincidencias</span></div>'+pairs.map(({a,b,score})=>'<div class="client-duplicate-row"><div><b>'+esc(a.nombre)+'</b><small>'+esc(a.tipo)+' · '+Math.round(score*100)+'% de similitud</small></div><span class="client-duplicate-vs">↔</span><div><b>'+esc(b.nombre)+'</b><small>'+esc(b.telefono||'Sin teléfono')+'</small></div><div class="client-duplicate-actions"><button type="button" class="management-button secondary" data-client-merge-primary="'+esc(a.id)+'" data-client-merge-duplicate="'+esc(b.id)+'">Conservar primero</button><button type="button" class="management-button secondary" data-client-merge-primary="'+esc(b.id)+'" data-client-merge-duplicate="'+esc(a.id)+'">Conservar segundo</button></div></div>').join(''):'<div class="client-duplicates-heading"><div><h3>Posibles clientes duplicados</h3><p>No se detectaron nombres suficientemente parecidos.</p></div></div>';
+  root.innerHTML=pairs.length?'<div class="client-duplicates-heading"><div><p class="eyebrow">REVISIÓN DE IDENTIDAD</p><h3>Posibles clientes duplicados</h3><p>Comprueba si son la misma persona. La similitud del nombre no basta para unirlos.</p></div><span>'+pairs.length+' coincidencias</span></div>'+pairs.map(({a,b,score})=>'<div class="client-duplicate-row"><div><b>'+esc(a.nombre)+'</b><small>'+esc(a.tipo)+' · '+Math.round(score*100)+'% de similitud</small></div><span class="client-duplicate-vs">↔</span><div><b>'+esc(b.nombre)+'</b><small>'+esc(b.telefono||'Sin teléfono')+'</small></div><div class="client-duplicate-actions"><button type="button" class="management-button secondary" data-client-merge-primary="'+esc(a.id)+'" data-client-merge-duplicate="'+esc(b.id)+'">Conservar primero</button><button type="button" class="management-button secondary" data-client-merge-primary="'+esc(b.id)+'" data-client-merge-duplicate="'+esc(a.id)+'">Conservar segundo</button><button type="button" class="management-button secondary" data-client-similarity-dismiss="'+esc(a.id)+'" data-client-similarity-other="'+esc(b.id)+'">No son la misma persona</button></div></div>').join(''):'<div class="client-duplicates-heading"><div><h3>Posibles clientes duplicados</h3><p>No se detectaron nombres suficientemente parecidos.</p></div></div>';
 }
 async function mergeClientRecords(primaryId,duplicateId,root) {
   const primary=appState.clients.find(client=>client.id===primaryId);
@@ -1316,7 +1319,9 @@ function attachClients(root) {
       const l=clientLedger(client),panel=root.querySelector('#client-history');panel.hidden=false;
       const jobRows=l.jobs.sort((a,b)=>Number(b.createdAt||b.data?.fecha||0)-Number(a.createdAt||a.data?.fecha||0)).map(x=>{
         const state=x.data?.estadoTrabajo==='cotizacion'||x.data?.estadoPedido==='cotizacion'?'cotizacion':x.data?.estadoTrabajo||'realizado',paid=(x.data?.pagos||[]).reduce((n,p)=>n+Number(p.monto||0),0),due=Math.max(0,Number(x.calc?.precioVenta||0)-paid-l.sales.filter(s=>s.jobId===x.id).reduce((n,s)=>n+Number(s.monto||0),0));
-        return `<tr><td>${esc(x.data?.nombre||'Trabajo')}</td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td>${money(paid)}</td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td></tr>`;
+        const options='<option value="">Sin cliente asignado</option>'+appState.clients.filter(c=>c.tipo!=='Tienda').sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es')).map(c=>'<option value="'+esc(c.id)+'" '+(c.id===x.data?.clientId?'selected':'')+'>'+esc(c.nombre)+'</option>').join('');
+        const payments=(Array.isArray(x.data?.pagos)?x.data.pagos:[]).map(p=>'<div class="client-payment-row"><span>'+money(p.monto)+' · '+dateText(p.fecha)+' · '+esc(p.metodoPago||'Sin método')+'</span><button type="button" class="management-link" data-client-payment-edit="'+esc(x.id)+'" data-client-payment-id="'+esc(p.id||'')+'">Editar pago</button></div>').join('');
+        return `<tr><td><b>${esc(x.data?.nombre||'Trabajo')}</b><small><select data-client-job-target="${esc(x.id)}" aria-label="Asignar cliente">${options}</select> <button type="button" class="management-link" data-client-job-reassign="${esc(x.id)}">Guardar asignación</button></small></td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td>${money(paid)}<div class="client-payment-list">${payments||'<small>Sin pagos registrados</small>'}</div></td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td></tr>`;
       }).join('');
       const salesRows=l.sales.sort((a,b)=>Number(b.createdAt||b.fecha||0)-Number(a.createdAt||a.fecha||0)).map(x=>`<tr><td>${esc(x.productoNombre||x.jobNombre||'Venta')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||1)}</td><td>${money(x.monto)}</td><td class="finance-positive">Registrada</td></tr>`).join('');
       const consRows=l.consignments.map(x=>`<tr><td>${esc(x.productoNombre||'Consignación')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||0)}</td><td>${money(x.montoPagado||0)}</td><td class="${consignmentBalance(x).pending>0?'finance-negative':'finance-positive'}">${money(consignmentBalance(x).pending)}</td></tr>`).join('');
@@ -1347,7 +1352,52 @@ function attachClients(root) {
     }
     if(del){const l=clientLedger(appState.clients.find(c=>c.id===del.dataset.clientDelete));if((l?.jobs.length||l?.sales.length||l?.consignments.length)&&!confirm('Este cliente tiene movimientos asociados. Se conservarán, pero quedarán sin ficha vinculada. ¿Eliminar el cliente?'))return;if(!confirm('¿Eliminar este registro de cliente?'))return;appState.clients=appState.clients.filter(c=>c.id!==del.dataset.clientDelete);const saved=await saveAppState();if(!saved){alert('Firestore no confirmó el cambio.');return;}renderManagementView(root,'clients');notify('Registro eliminado.');}
   });
-  root.querySelector('#client-history').addEventListener('click',e=>{if(e.target.closest('[data-client-history-close]'))root.querySelector('#client-history').hidden=true;});
+  root.querySelector('#client-history').addEventListener('click',async e=>{
+    if(e.target.closest('[data-client-history-close]'))root.querySelector('#client-history').hidden=true;
+    const dismiss=e.target.closest('[data-client-similarity-dismiss]');
+    if(dismiss){
+      const a=appState.clients.find(c=>c.id===dismiss.dataset.clientSimilarityDismiss),other=dismiss.dataset.clientSimilarityOther;
+      if(!a||!appState.clients.some(c=>c.id===other))return;
+      const previous=Array.isArray(a.similarityExclusions)?[...a.similarityExclusions]:[];
+      a.similarityExclusions=[...new Set([...previous,other])];
+      try{if(!await saveAppState())throw new Error('Firestore no confirmó el cambio.');renderClientDuplicates(root.querySelector('#client-duplicates'));notify('Coincidencia marcada como personas diferentes.');}
+      catch(error){a.similarityExclusions=previous;alert('No se pudo guardar la exclusión: '+error.message);}
+      return;
+    }
+    const reassign=e.target.closest('[data-client-job-reassign]');
+    if(reassign){
+      const job=appState.jobs.find(x=>x.id===reassign.dataset.clientJobReassign),select=root.querySelector('[data-client-job-target="'+reassign.dataset.clientJobReassign+'"]');
+      if(!job||!select)return;
+      const target=appState.clients.find(c=>c.id===select.value);
+      const previous={clientId:job.data.clientId,nombre:job.data.cliente};
+      job.data.clientId=target?.id||null;job.data.cliente=target?.nombre||'';job.updatedAt=Date.now();
+      try{if(!await saveAppState())throw new Error('Firestore no confirmó la reasignación.');notify('Trabajo y sus pagos asociados reasignados.');const current=appState.clients.find(c=>c.id===target?.id)||appState.clients.find(c=>c.id===previous.clientId);if(current){const button=root.querySelector('[data-client-history="'+current.id+'"]');if(button)button.click();}}
+      catch(error){job.data.clientId=previous.clientId;job.data.cliente=previous.nombre;alert('No se pudo reasignar el trabajo: '+error.message);}
+      return;
+    }
+    const editPayment=e.target.closest('[data-client-payment-edit]');
+    if(editPayment){
+      const job=appState.jobs.find(x=>x.id===editPayment.dataset.clientPaymentEdit),payment=job?.data?.pagos?.find(p=>String(p.id||'')===editPayment.dataset.clientPaymentId);
+      if(!job||!payment)return;
+      const amountText=prompt('Monto del pago (Bs):',String(payment.monto??''));
+      if(amountText===null)return;
+      const amount=Number(amountText);
+      if(!Number.isFinite(amount)||amount<=0){alert('Ingresa un monto mayor que cero.');return;}
+      const dateObj=new Date(Number(payment.fecha||Date.now()));
+      const dateDefault=Number.isNaN(dateObj.getTime())?'':dateObj.toISOString().slice(0,10);
+      const dateTextValue=prompt('Fecha del pago (AAAA-MM-DD):',dateDefault);
+      if(dateTextValue===null)return;
+      const parsedDate=new Date(dateTextValue+'T12:00:00').getTime();
+      if(!Number.isFinite(parsedDate)){alert('La fecha no es válida.');return;}
+      const method=prompt('Método de pago:',String(payment.metodoPago||''));
+      if(method===null)return;
+      const previous={monto:payment.monto,fecha:payment.fecha,metodoPago:payment.metodoPago};
+      Object.assign(payment,{monto:amount,fecha:parsedDate,metodoPago:method.trim()||'No especificado',updatedAt:Date.now()});
+      job.updatedAt=Date.now();
+      try{if(!await saveAppState())throw new Error('Firestore no confirmó la edición.');notify('Pago actualizado; el saldo del cliente se recalculó.');const button=root.querySelector('[data-client-history="'+job.data.clientId+'"]');if(button)button.click();}
+      catch(error){Object.assign(payment,previous);alert('No se pudo guardar el pago: '+error.message);}
+    }
+  });
   root.querySelector('#client-duplicates').addEventListener('click',e=>{
     const merge=e.target.closest('[data-client-merge-primary]');
     if(merge)mergeClientRecords(merge.dataset.clientMergePrimary,merge.dataset.clientMergeDuplicate,root);
