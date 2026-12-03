@@ -253,6 +253,15 @@ window.addEventListener('plastiqueria:saved',event=>{
     event.detail.persistence=Promise.resolve(false);
   }
 });
+window.addEventListener('plastiqueria:edit-job-request',event=>{
+  const jobId=event.detail?.jobId;
+  if(!jobId)return;
+  if(location.hash!=='#trabajos')history.pushState(null,'','#trabajos');
+  navigate('#trabajos');
+  const button=jobsRoot.querySelector('[data-edit="'+CSS.escape(String(jobId))+'"]');
+  if(button)button.click();
+  else window.alert('No se encontró el trabajo en el historial. Actualiza la pantalla e inténtalo nuevamente.');
+});
 window.addEventListener('appstate:loaded',()=>{
   if(modulesMounted) {
     window.dispatchEvent(new Event('inventory:updated'));
