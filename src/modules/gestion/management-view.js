@@ -1320,8 +1320,8 @@ function attachClients(root) {
       const jobRows=l.jobs.sort((a,b)=>Number(b.createdAt||b.data?.fecha||0)-Number(a.createdAt||a.data?.fecha||0)).map(x=>{
         const state=x.data?.estadoTrabajo==='cotizacion'||x.data?.estadoPedido==='cotizacion'?'cotizacion':x.data?.estadoTrabajo||'realizado',paid=(x.data?.pagos||[]).reduce((n,p)=>n+Number(p.monto||0),0),due=Math.max(0,Number(x.calc?.precioVenta||0)-paid-l.sales.filter(s=>s.jobId===x.id).reduce((n,s)=>n+Number(s.monto||0),0));
         const options='<option value="">Sin cliente asignado</option>'+appState.clients.filter(c=>c.tipo!=='Tienda').sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es')).map(c=>'<option value="'+esc(c.id)+'" '+(c.id===x.data?.clientId?'selected':'')+'>'+esc(c.nombre)+'</option>').join('');
-        const payments=(Array.isArray(x.data?.pagos)?x.data.pagos:[]).map((p,pIndex)=>'<div class="client-payment-row"><span>'+money(p.monto)+' · '+dateText(p.fecha)+' · '+esc(p.metodoPago||'Sin método')+'</span><button type="button" class="management-link" data-client-payment-edit="'+esc(x.id)+'" data-client-payment-index="'+pIndex+'">Editar pago</button></div>').join('');
-        return `<tr><td><b>${esc(x.data?.nombre||'Trabajo')}</b><small><select data-client-job-target="${esc(x.id)}" aria-label="Asignar cliente">${options}</select> <button type="button" class="management-link" data-client-job-reassign="${esc(x.id)}">Guardar asignación</button></small></td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td>${money(paid)}<div class="client-payment-list">${payments||'<small>Sin pagos registrados</small>'}</div></td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td><td><button type="button" class="management-link" data-client-job-edit="${esc(x.id)}">Editar trabajo</button></td></tr>`;
+        const payments=(Array.isArray(x.data?.pagos)?x.data.pagos:[]).map((p,pIndex)=>'<div class="client-payment-row"><span>'+money(p.monto)+' · '+dateText(p.fecha)+' · '+esc(p.metodoPago||'Sin método')+'</span><button type="button" class="management-link" data-client-payment-edit="'+esc(x.id)+'" data-client-payment-index="'+pIndex+'">Editar</button></div>').join('');
+        return `<tr><td><b>${esc(x.data?.nombre||'Trabajo')}</b><small><select data-client-job-target="${esc(x.id)}" aria-label="Asignar cliente">${options}</select> <button type="button" class="management-link" data-client-job-reassign="${esc(x.id)}">Guardar asignación</button></small></td><td>${esc(state==='cotizacion'?'Cotización':state==='realizado'?'Realizado':'Pendiente')}</td><td>${dateText(x.data?.fecha)}</td><td>${money(x.calc?.precioVenta||0)}</td><td><b>${money(paid)}</b><div class="client-payment-list">${payments||'<small>Sin pagos registrados</small>'}</div><button type="button" class="management-button secondary client-add-payment" data-client-payment-add="${esc(x.id)}" ${due<=0?'disabled':''}>+ Registrar pago</button></td><td class="${due>0?'finance-negative':'finance-positive'}">${money(due)}</td><td><button type="button" class="management-link" data-client-job-edit="${esc(x.id)}">Editar trabajo</button></td></tr>`;
       }).join('');
       const salesRows=l.sales.sort((a,b)=>Number(b.createdAt||b.fecha||0)-Number(a.createdAt||a.fecha||0)).map(x=>`<tr><td>${esc(x.productoNombre||x.jobNombre||'Venta')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||1)}</td><td>${money(x.monto)}</td><td class="finance-positive">Registrada</td></tr>`).join('');
       const consRows=l.consignments.map(x=>`<tr><td>${esc(x.productoNombre||'Consignación')}</td><td>${dateText(x.fecha)}</td><td>${Number(x.cantidad||0)}</td><td>${money(x.montoPagado||0)}</td><td class="${consignmentBalance(x).pending>0?'finance-negative':'finance-positive'}">${money(consignmentBalance(x).pending)}</td></tr>`).join('');
@@ -1378,6 +1378,43 @@ function attachClients(root) {
       linkedSales.forEach(sale=>{sale.clientId=target?.id||null;sale.cliente=target?.nombre||'';});
       try{if(!await saveAppState())throw new Error('Firestore no confirmó la reasignación.');notify('Trabajo, pagos y ventas vinculadas reasignados.');const current=appState.clients.find(c=>c.id===target?.id)||appState.clients.find(c=>c.id===previous.clientId);if(current){const button=root.querySelector('[data-client-history="'+current.id+'"]');if(button)button.click();}}
       catch(error){job.data.clientId=previous.clientId;job.data.cliente=previous.nombre;salesPrevious.forEach(x=>{x.sale.clientId=x.clientId;x.sale.cliente=x.cliente;});alert('No se pudo reasignar el trabajo: '+error.message);}
+      return;
+    }
+    const addPayment=e.target.closest('[data-client-payment-add]');
+    if(addPayment){
+      const job=appState.jobs.find(x=>x.id===addPayment.dataset.clientPaymentAdd);
+      if(!job)return;
+      const alreadyPaid=(job.data?.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0);
+      const linkedSales=appState.sales.filter(sale=>sale.jobId===job.id).reduce((sum,sale)=>sum+Number(sale.monto||0),0);
+      const balance=Math.max(0,Number(job.calc?.precioVenta||0)-alreadyPaid-linkedSales);
+      if(balance<=0){alert('Este trabajo no tiene saldo pendiente.');return;}
+      const amountText=prompt('Monto cobrado (Bs). Saldo disponible: '+money(balance),balance.toFixed(2));
+      if(amountText===null)return;
+      const amount=Number(amountText);
+      if(!Number.isFinite(amount)||amount<=0||amount>balance+0.01){alert('El monto debe ser mayor que cero y no superar el saldo disponible de '+money(balance)+'.');return;}
+      const dateTextValue=prompt('Fecha del cobro (AAAA-MM-DD):',dateValue());
+      if(dateTextValue===null)return;
+      const parsedDate=new Date(dateTextValue+'T12:00:00').getTime();
+      if(!Number.isFinite(parsedDate)){alert('La fecha no es válida.');return;}
+      const method=prompt('Método de pago (Efectivo, QR, Transferencia, Tarjeta u otro):','Efectivo');
+      if(method===null)return;
+      const note=prompt('Observación del cobro (opcional):','');
+      if(note===null)return;
+      if(!Array.isArray(job.data.pagos))job.data.pagos=[];
+      const payment={id:makeId('pago'),monto:amount,fecha:parsedDate,metodoPago:method.trim()||'No especificado',notas:note.trim(),createdAt:Date.now()};
+      job.data.pagos.push(payment);
+      job.updatedAt=Date.now();
+      addPayment.disabled=true;
+      try{
+        if(!await saveAppState())throw new Error('Firestore no confirmó el registro.');
+        notify('Pago registrado. Se actualizaron la ficha del cliente y los movimientos de Finanzas.');
+        const historyButton=root.querySelector('[data-client-history="'+job.data.clientId+'"]');
+        if(historyButton)historyButton.click();
+      }catch(error){
+        job.data.pagos=job.data.pagos.filter(item=>item!==payment);
+        addPayment.disabled=false;
+        alert('No se pudo registrar el pago: '+error.message);
+      }
       return;
     }
     const editPayment=e.target.closest('[data-client-payment-edit]');
