@@ -1372,9 +1372,12 @@ function attachClients(root) {
       if(!job||!select)return;
       const target=appState.clients.find(c=>c.id===select.value);
       const previous={clientId:job.data.clientId,nombre:job.data.cliente};
+      const linkedSales=appState.sales.filter(sale=>sale.jobId===job.id);
+      const salesPrevious=linkedSales.map(sale=>({sale,clientId:sale.clientId,cliente:sale.cliente}));
       job.data.clientId=target?.id||null;job.data.cliente=target?.nombre||'';job.updatedAt=Date.now();
-      try{if(!await saveAppState())throw new Error('Firestore no confirmó la reasignación.');notify('Trabajo y sus pagos asociados reasignados.');const current=appState.clients.find(c=>c.id===target?.id)||appState.clients.find(c=>c.id===previous.clientId);if(current){const button=root.querySelector('[data-client-history="'+current.id+'"]');if(button)button.click();}}
-      catch(error){job.data.clientId=previous.clientId;job.data.cliente=previous.nombre;alert('No se pudo reasignar el trabajo: '+error.message);}
+      linkedSales.forEach(sale=>{sale.clientId=target?.id||null;sale.cliente=target?.nombre||'';});
+      try{if(!await saveAppState())throw new Error('Firestore no confirmó la reasignación.');notify('Trabajo, pagos y ventas vinculadas reasignados.');const current=appState.clients.find(c=>c.id===target?.id)||appState.clients.find(c=>c.id===previous.clientId);if(current){const button=root.querySelector('[data-client-history="'+current.id+'"]');if(button)button.click();}}
+      catch(error){job.data.clientId=previous.clientId;job.data.cliente=previous.nombre;salesPrevious.forEach(x=>{x.sale.clientId=x.clientId;x.sale.cliente=x.cliente;});alert('No se pudo reasignar el trabajo: '+error.message);}
       return;
     }
     const editPayment=e.target.closest('[data-client-payment-edit]');
@@ -1385,6 +1388,10 @@ function attachClients(root) {
       if(amountText===null)return;
       const amount=Number(amountText);
       if(!Number.isFinite(amount)||amount<=0){alert('Ingresa un monto mayor que cero.');return;}
+      const otherPayments=(job.data.pagos||[]).filter(item=>item!==payment).reduce((sum,item)=>sum+Number(item.monto||0),0);
+      const linkedSalesTotal=appState.sales.filter(sale=>sale.jobId===job.id).reduce((sum,sale)=>sum+Number(sale.monto||0),0);
+      const maxAllowed=Math.max(0,Number(job.calc?.precioVenta||0)-otherPayments-linkedSalesTotal);
+      if(amount>maxAllowed+0.01){alert('El pago no puede superar el saldo disponible de '+money(maxAllowed)+'.');return;}
       const dateObj=new Date(Number(payment.fecha||Date.now()));
       const dateDefault=Number.isNaN(dateObj.getTime())?'':dateObj.toISOString().slice(0,10);
       const dateTextValue=prompt('Fecha del pago (AAAA-MM-DD):',dateDefault);
