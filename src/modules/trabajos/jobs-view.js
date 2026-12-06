@@ -321,9 +321,9 @@ function openQuote(job) {
     const materialName = material?.nombre || 'Material manual';
     const materialType = materialName.match(/\\b(PLA\\+?|PETG\\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\\b/i)?.[0]?.toUpperCase() || materialName;
     const colorName = material ? (material.colorHex || row.color || 'Color no definido') : (row.color || 'Color no especificado');
-    return { materialType, colorName, grams: Number(row.gramos || 0) };
-  }).filter(row => row.grams > 0);
-  const materialsReport = materialRows.length ? `<section class="materials-report"><h2>Materiales y colores de fabricación</h2><table><thead><tr><th>Material</th><th>Color a utilizar</th><th>Cantidad estimada</th></tr></thead><tbody>${materialRows.map(row => `<tr><td>${escapeText(row.materialType)}</td><td>${escapeText(row.colorName)}</td><td>${row.grams.toLocaleString('es-BO',{maximumFractionDigits:2})} g</td></tr>`).join('')}</tbody></table></section>` : '';
+    return { materialType, colorName };
+  }).filter(row => row.materialType || row.colorName);
+  const materialsReport = materialRows.length ? `<section class="materials-report"><h2>Materiales y colores de fabricación</h2><table><thead><tr><th>Material</th><th>Color a utilizar</th></tr></thead><tbody>${materialRows.map(row => `<tr><td>${escapeText(row.materialType)}</td><td>${escapeText(row.colorName)}</td></tr>`).join('')}</tbody></table></section>` : '';
   popup.document.open();
   popup.document.write(`<!doctype html>
 <html lang="es">
@@ -504,15 +504,16 @@ export function renderJobsView(container) {
   }
 
   function setFilamentRows(rows = [{}]) {
-    filamentRoot.innerHTML = rows.map(filamentRowMarkup).join('');
+    filamentRoot.innerHTML = rows.length
+      ? rows.map(filamentRowMarkup).join('')
+      : '<p class="job-help filament-empty">No hay filamentos agregados a este trabajo. Usa “+ Agregar filamento” para añadir uno.</p>';
     [...filamentRoot.querySelectorAll('[data-filament-row]')].forEach((row, index) => {
       row.querySelector('[data-filament-material]').value = rows[index]?.materialId || 'manual';
     });
   }
 
   function refreshMaterialOptions() {
-    let rows = [...filamentRoot.querySelectorAll('[data-filament-row]')];
-    if (!rows.length) { setFilamentRows([{}]); rows = [...filamentRoot.querySelectorAll('[data-filament-row]')]; }
+    const rows = [...filamentRoot.querySelectorAll('[data-filament-row]')];
     rows.forEach(row => {
       const select = row.querySelector('[data-filament-material]');
       const selected = select.value || 'manual';
@@ -614,7 +615,17 @@ export function renderJobsView(container) {
     refresh();
   });
   filamentRoot.addEventListener('click', event => {
-    if (event.target.closest('[data-remove-filament]')) { event.target.closest('[data-filament-row]')?.remove(); refresh(); }
+    const removeButton = event.target.closest('[data-remove-filament]');
+    if (!removeButton) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const row = removeButton.closest('[data-filament-row]');
+    if (!row) return;
+    row.remove();
+    if (!filamentRoot.querySelector('[data-filament-row]')) {
+      filamentRoot.innerHTML = '<p class="job-help filament-empty">No hay filamentos agregados a este trabajo. Usa “+ Agregar filamento” para añadir uno.</p>';
+    }
+    refresh();
   });
   container.querySelector('#addFilamentRow').addEventListener('click', () => {
     const rows = [...filamentRoot.querySelectorAll('[data-filament-row]')].map(row => ({ materialId: row.querySelector('[data-filament-material]').value, gramos: row.querySelector('[data-filament-grams]').value, color: row.querySelector('[data-filament-color]').value, precioGramo: row.querySelector('[data-filament-price]').value }));
