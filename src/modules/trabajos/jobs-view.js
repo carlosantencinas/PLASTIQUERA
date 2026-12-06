@@ -245,7 +245,7 @@ function renderHistory(filters = {}) {
           const key = String(item.materialId || label).toLowerCase();
           if (label && !uniqueColors.some(color => color.key === key)) {
             const inventoryHex = /^#[0-9a-f]{6}$/i.test(String(linkedMaterial?.colorHex || '')) ? linkedMaterial.colorHex : '';
-            const hex = inventoryHex || label.match(/#[0-9a-f]{3,8}\\b/i)?.[0];
+            const hex = inventoryHex || label.match(/#[0-9a-f]{3,8}\b/i)?.[0];
             const namedColor = colorNames[label.toLowerCase()];
             uniqueColors.push({key,label,swatch:hex || namedColor || '#d5dbe5'});
           }
@@ -262,7 +262,7 @@ function renderHistory(filters = {}) {
           <td>${money((job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0))}</td>
           <td>${money(Math.max(0,Number(job.calc.precioVenta||0)-(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0)))}</td>
           <td><div class="job-actions">
-            <button type="button" data-quote="${job.id}" class="job-action">Ver cotización</button>
+            <button type="button" data-quote="${job.id}" class="job-action">Descargar PDF</button>
             <button type="button" data-job-payment="${job.id}" class="job-action">Registrar pago</button>
             ${job.data.estadoTrabajo !== 'realizado' ? `<button type="button" data-mark-realized="${job.id}" class="job-action">Marcar realizado</button>` : `<button type="button" data-duplicate="${job.id}" class="job-action">Copiar a nueva cotización</button>`}
             <button type="button" data-edit="${job.id}" class="job-action">Editar</button>
@@ -288,7 +288,7 @@ function filamentColorDescription(item) {
     if (nearest && nearest.distance < 105) return { label: nearest.entry[0][0].toUpperCase()+nearest.entry[0].slice(1), emoji: nearest.entry[2], hex };
     return { label: hex, emoji: '🎨', hex };
   }
-  const fromName = named.find(([label]) => new RegExp('\\b' + label + '\\b','i').test(name));
+  const fromName = named.find(([label]) => new RegExp('\b' + label + '\b','i').test(name));
   if (fromName) return { label: fromName[0][0].toUpperCase() + fromName[0].slice(1), emoji: fromName[2], hex: '' };
   return { label: 'Color no definido', emoji: '🎨', hex: '' };
 }
@@ -438,7 +438,7 @@ async function openQuote(job) {
   const materialRows = (Array.isArray(data.materiales) ? data.materiales : []).map(row => {
     const material = getMaterialById(row.materialId);
     const materialName = material?.nombre || 'Material manual';
-    const materialType = materialName.match(/\\b(PLA\\+?|PETG\\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\\b/i)?.[0]?.toUpperCase() || materialName;
+    const materialType = materialName.match(/\b(PLA\\+?|PETG\\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\b/i)?.[0]?.toUpperCase() || materialName;
     const colorName = material ? (material.colorHex || row.color || 'Color no definido') : (row.color || 'Color no especificado');
     return { materialType, colorName };
   }).filter(row => row.materialType || row.colorName);
@@ -501,7 +501,7 @@ async function openQuote(job) {
   doc.line(margin, y, pageWidth - margin, y);
   setText('Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.', pageWidth / 2, y + 8, { size: 8, color: [92, 92, 92], align: 'center' });
 
-  const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
+  const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
   doc.save(`${reference}-${safeName}.pdf`);
 }
 
