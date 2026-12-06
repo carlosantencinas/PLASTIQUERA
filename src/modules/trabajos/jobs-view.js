@@ -312,10 +312,13 @@ async function loadImageAsPng(url) {
     image.onload = () => {
       try {
         const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth || image.width;
-        canvas.height = image.naturalHeight || image.height;
+        const sourceWidth = image.naturalWidth || image.width;
+        const sourceHeight = image.naturalHeight || image.height;
+        const scale = Math.min(1, 1400 / Math.max(sourceWidth, sourceHeight));
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
         const context = canvas.getContext('2d');
-        context.drawImage(image, 0, 0);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
         resolve({ data: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
       } catch {
         resolve(null);
@@ -355,7 +358,7 @@ async function openQuote(job) {
     doc.setFont(options.font || 'helvetica', options.style || 'normal');
     doc.setFontSize(options.size || 10);
     doc.setTextColor(...(options.color || [29, 29, 27]));
-    doc.text(String(value ?? ''), x, top, options.align ? { align: options.align } : undefined);
+    doc.text(Array.isArray(value) ? value : String(value ?? ''), x, top, options.align ? { align: options.align } : undefined);
   };
   const ensureSpace = (height) => {
     if (y + height > pageHeight - 18) {
@@ -384,7 +387,8 @@ async function openQuote(job) {
   if (logo) {
     const ratio = logo.width / logo.height;
     const w = Math.min(66, 28 * ratio);
-    doc.addImage(logo.data, 'PNG', margin, y, w, 28);
+    const h = w / ratio;
+    doc.addImage(logo.data, 'PNG', margin, y, w, h);
   } else {
     setText('AM3D', margin, y + 10, { size: 24, style: 'bold', color: [227, 6, 19] });
   }
