@@ -438,7 +438,7 @@ async function openQuote(job) {
   const materialRows = (Array.isArray(data.materiales) ? data.materiales : []).map(row => {
     const material = getMaterialById(row.materialId);
     const materialName = material?.nombre || 'Material manual';
-    const materialType = materialName.match(/\b(PLA\\+?|PETG\\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\b/i)?.[0]?.toUpperCase() || materialName;
+    const materialType = materialName.match(/\b(PLA\+?|PETG\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\b/i)?.[0]?.toUpperCase() || materialName;
     const colorName = material ? (material.colorHex || row.color || 'Color no definido') : (row.color || 'Color no especificado');
     return { materialType, colorName };
   }).filter(row => row.materialType || row.colorName);
