@@ -304,18 +304,137 @@ function dateInput(ts) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
-function openQuote(job) {
-  const { data, calc } = job;
-  const popup = window.open('', '_blank', 'width=850,height=700');
-  if (!popup) {
-    window.alert('El navegador bloqueó la ventana de cotización. Permite las ventanas emergentes para este sitio e inténtalo nuevamente.');
+async function loadImageAsPng(url) {
+  if (!url) return null;
+  return new Promise(resolve => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth || image.width;
+        canvas.height = image.naturalHeight || image.height;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        resolve({ data: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
+      } catch {
+        resolve(null);
+      }
+    };
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
+}
+
+async function openQuote(job) {
+  const JsPDF = window.jspdf?.jsPDF;
+  if (!JsPDF) {
+    window.alert('No se pudo cargar el generador PDF. Actualiza la aplicación e inténtalo nuevamente.');
     return;
   }
+
+  const { data, calc } = job;
   const quantity = Math.max(0, Number(data.piezasVendibles ?? 1));
   const unitPrice = quantity > 1 ? calc.precioUnitario : calc.precioVenta;
   const date = new Date(data.fecha || Date.now()).toLocaleDateString('es-BO');
   const reference = `COT-${new Date(data.fecha || Date.now()).getFullYear()}-${String(job.id).slice(-8).toUpperCase()}`;
   const brandLogoUrl = new URL(import.meta.env.BASE_URL + 'imagotipo.svg', window.location.href).href;
+  const [logo, referenceImage] = await Promise.all([
+    loadImageAsPng(brandLogoUrl),
+    loadImageAsPng(data.imagenReferencia || ''),
+  ]);
+
+  const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 16;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 16;
+
+  const setText = (value, x, top, options = {}) => {
+    doc.setFont(options.font || 'helvetica', options.style || 'normal');
+    doc.setFontSize(options.size || 10);
+    doc.setTextColor(...(options.color || [29, 29, 27]));
+    doc.text(String(value ?? ''), x, top, options.align ? { align: options.align } : undefined);
+  };
+  const ensureSpace = (height) => {
+    if (y + height > pageHeight - 18) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+  const sectionTitle = (label) => {
+    ensureSpace(12);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(29, 29, 27);
+    doc.text(label, margin, y);
+    y += 5;
+    doc.setDrawColor(227, 6, 19);
+    doc.setLineWidth(0.45);
+    doc.line(margin, y, pageWidth - margin, y);
+    y += 6;
+  };
+  const drawCell = (text, x, top, width, options = {}) => {
+    const lines = doc.splitTextToSize(String(text ?? ''), width);
+    setText(lines, x, top, { size: options.size || 9, style: options.style || 'normal', color: options.color || [29, 29, 27] });
+    return Math.max(5, lines.length * (options.leading || 4.5));
+  };
+
+  if (logo) {
+    const ratio = logo.width / logo.height;
+    const w = Math.min(66, 28 * ratio);
+    doc.addImage(logo.data, 'PNG', margin, y, w, 28);
+  } else {
+    setText('AM3D', margin, y + 10, { size: 24, style: 'bold', color: [227, 6, 19] });
+  }
+  setText('IMPRESIÓN 3D · COTIZACIÓN', margin, y + 33, { size: 8, color: [92, 92, 92] });
+  setText(reference, pageWidth - margin, y + 8, { size: 10, style: 'bold', align: 'right' });
+  setText(date, pageWidth - margin, y + 15, { size: 9, color: [92, 92, 92], align: 'right' });
+  y += 42;
+  doc.setDrawColor(227, 6, 19);
+  doc.setLineWidth(1.1);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 11;
+
+  setText('Cotización', margin, y, { size: 22, style: 'bold' });
+  y += 7;
+  setText('Propuesta económica para el trabajo solicitado.', margin, y, { size: 9, color: [92, 92, 92] });
+  y += 12;
+
+  const boxGap = 5;
+  const boxWidth = (contentWidth - boxGap) / 2;
+  const boxTop = y;
+  doc.setFillColor(250, 250, 248);
+  doc.setDrawColor(232, 229, 221);
+  doc.roundedRect(margin, boxTop, boxWidth, 22, 2, 2, 'FD');
+  doc.roundedRect(margin + boxWidth + boxGap, boxTop, boxWidth, 22, 2, 2, 'FD');
+  setText('CLIENTE', margin + 4, boxTop + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
+  drawCell(data.cliente || 'Cliente', margin + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
+  setText('TRABAJO', margin + boxWidth + boxGap + 4, boxTop + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
+  drawCell(data.nombre || 'Trabajo', margin + boxWidth + boxGap + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
+  y += 31;
+
+  if (data.descripcion) {
+    sectionTitle('Descripción');
+    const descLines = doc.splitTextToSize(String(data.descripcion), contentWidth);
+    ensureSpace(descLines.length * 5 + 4);
+    setText(descLines, margin, y, { size: 9, color: [70, 83, 106] });
+    y += descLines.length * 5 + 5;
+  }
+
+  if (referenceImage) {
+    sectionTitle('Imagen de referencia');
+    const maxW = contentWidth;
+    const maxH = 78;
+    const scale = Math.min(maxW / referenceImage.width, maxH / referenceImage.height);
+    const imageW = referenceImage.width * scale;
+    const imageH = referenceImage.height * scale;
+    ensureSpace(imageH + 5);
+    doc.addImage(referenceImage.data, 'PNG', margin + (contentWidth - imageW) / 2, y, imageW, imageH);
+    y += imageH + 7;
+  }
+
   const materialRows = (Array.isArray(data.materiales) ? data.materiales : []).map(row => {
     const material = getMaterialById(row.materialId);
     const materialName = material?.nombre || 'Material manual';
@@ -323,49 +442,67 @@ function openQuote(job) {
     const colorName = material ? (material.colorHex || row.color || 'Color no definido') : (row.color || 'Color no especificado');
     return { materialType, colorName };
   }).filter(row => row.materialType || row.colorName);
-  const materialsReport = materialRows.length ? `<section class="materials-report"><h2>Materiales y colores de fabricación</h2><table><thead><tr><th>Material</th><th>Color a utilizar</th></tr></thead><tbody>${materialRows.map(row => `<tr><td>${escapeText(row.materialType)}</td><td>${escapeText(row.colorName)}</td></tr>`).join('')}</tbody></table></section>` : '';
-  popup.document.open();
-  popup.document.write(`<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cotización ${escapeText(data.nombre)}</title>
-<style>
-  *{box-sizing:border-box}body{margin:0;padding:42px;color:#1D1D1B;background:#fff;font:14px Arial,sans-serif}
-  .sheet{max-width:760px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:24px;padding-bottom:22px;border-bottom:3px solid #E30613}
-  .brand-logo{display:block;width:62mm;max-height:26mm;object-fit:contain}.muted{color:#5c5c5c}
-  h1{margin:28px 0 6px;font-size:28px}.meta{display:flex;justify-content:space-between;gap:20px;margin:22px 0}
-  .box{padding:15px 17px;border:1px solid #e8e5dd;border-radius:8px;min-width:0;flex:1}.box small{display:block;margin-bottom:7px;color:#5c5c5c;text-transform:uppercase;font-size:10px;letter-spacing:.7px}
-  .box strong{font-size:14px}.description{margin:24px 0;color:#46536a;line-height:1.6;white-space:pre-wrap}
-  table{width:100%;border-collapse:collapse;margin-top:26px}th{padding:12px;text-align:left;background:#fffbea;color:#5c5c5c;font-size:11px;text-transform:uppercase}
-  td{padding:15px 12px;border-bottom:1px solid #e8e5dd;vertical-align:top}th:last-child,td:last-child{text-align:right;white-space:nowrap}
-  .item-title{font-weight:700}.reference-image{margin:22px 0}.reference-image h2,.materials-report h2{font-size:15px;margin:0 0 10px}.reference-image img{display:block;max-width:100%;max-height:360px;object-fit:contain;border:1px solid #e8e5dd;border-radius:8px}.materials-report{margin-top:24px;break-inside:avoid}.materials-report table{margin-top:8px}.materials-report th:last-child,.materials-report td:last-child{text-align:left;white-space:normal}.total{display:flex;justify-content:flex-end;margin-top:18px}.total div{width:260px;padding:17px;background:#fffbea;border:1px solid #ffed00;border-radius:8px}
-  .total span{display:block;color:#5c5c5c;font-size:11px}.total strong{display:block;margin-top:6px;color:#E30613;font-size:25px}
-  .thanks{margin-top:48px;padding-top:17px;border-top:1px solid #e8e5dd;text-align:center;color:#5c5c5c;font-size:12px}
-  .toolbar{max-width:760px;margin:0 auto 22px;display:flex;justify-content:flex-end;gap:8px}
-  .toolbar button{padding:10px 16px;border:0;border-radius:6px;background:#E30613;color:#fff;font-weight:700;cursor:pointer}
-  .toolbar button:last-child{background:#edf1f7;color:#46536a}
-  @media print{body{padding:0}.toolbar{display:none}.sheet{max-width:none}.box,.total div{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-  @page{size:A4;margin:18mm}
-</style>
-</head>
-<body>
-<div class="toolbar"><button onclick="window.print()">Imprimir / Guardar PDF</button><button onclick="window.close()">Cerrar</button></div>
-<main class="sheet">
-  <header class="top"><div><img class="brand-logo" src="${brandLogoUrl}" alt="Agencia de Modelos 3D"><div class="muted">Impresión 3D · Cotización</div></div><div style="text-align:right"><strong>${reference}</strong><div class="muted" style="margin-top:7px">${date}</div></div></header>
-  <h1>Cotización</h1><p class="muted">Propuesta económica para el trabajo solicitado.</p>
-  <section class="meta"><div class="box"><small>Cliente</small><strong>${escapeText(data.cliente || 'Cliente')}</strong></div><div class="box"><small>Trabajo</small><strong>${escapeText(data.nombre)}</strong></div></section>
-  ${data.descripcion ? `<p class="description">${escapeText(data.descripcion)}</p>` : ''}
-  ${data.imagenReferencia ? `<section class="reference-image"><h2>Imagen de referencia</h2><img src="${escapeText(data.imagenReferencia)}" alt="Imagen de referencia del trabajo"></section>` : ''}
-  ${materialsReport}
-  <table><thead><tr><th>Detalle</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th></tr></thead>
-  <tbody><tr><td><div class="item-title">${escapeText(data.nombre)}</div>${data.descripcion ? `<div class="muted" style="margin-top:5px">${escapeText(data.descripcion)}</div>` : ''}</td><td>${quantity}</td><td>${money(unitPrice)}</td><td>${money(calc.precioVenta)}</td></tr></tbody></table>
-  <div class="total"><div><span>TOTAL DE LA COTIZACIÓN</span><strong>${money(calc.precioVenta)}</strong></div></div>
-  <footer class="thanks">Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.</footer>
-</main>
-</body></html>`);
-  popup.document.close();
+
+  if (materialRows.length) {
+    sectionTitle('Materiales y colores de fabricación');
+    const col1 = contentWidth * 0.43;
+    const col2 = contentWidth - col1;
+    doc.setFillColor(255, 250, 235);
+    doc.rect(margin, y - 4, contentWidth, 9, 'F');
+    setText('MATERIAL', margin + 3, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] });
+    setText('COLOR A UTILIZAR', margin + col1 + 3, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] });
+    y += 10;
+    materialRows.forEach(row => {
+      const h1 = doc.splitTextToSize(row.materialType, col1 - 7).length * 4.5;
+      const h2 = doc.splitTextToSize(row.colorName, col2 - 7).length * 4.5;
+      const rowHeight = Math.max(8, h1, h2) + 2;
+      ensureSpace(rowHeight);
+      drawCell(row.materialType, margin + 3, y, col1 - 7, { size: 8 });
+      drawCell(row.colorName, margin + col1 + 3, y, col2 - 7, { size: 8 });
+      doc.setDrawColor(232, 229, 221);
+      doc.line(margin, y + rowHeight - 2, pageWidth - margin, y + rowHeight - 2);
+      y += rowHeight;
+    });
+    y += 5;
+  }
+
+  sectionTitle('Detalle de la cotización');
+  const widths = [contentWidth * 0.43, contentWidth * 0.15, contentWidth * 0.2, contentWidth * 0.22];
+  const starts = [margin, margin + widths[0], margin + widths[0] + widths[1], margin + widths[0] + widths[1] + widths[2]];
+  doc.setFillColor(255, 250, 235);
+  doc.rect(margin, y - 4, contentWidth, 10, 'F');
+  ['DETALLE', 'CANT.', 'PRECIO UNIT.', 'TOTAL'].forEach((label, i) => setText(label, starts[i] + 2, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] }));
+  y += 11;
+  const itemDescription = data.nombre || 'Trabajo';
+  const itemLines = doc.splitTextToSize(itemDescription, widths[0] - 6);
+  const rowHeight = Math.max(12, itemLines.length * 4.5 + 5);
+  ensureSpace(rowHeight);
+  drawCell(itemDescription, starts[0] + 2, y, widths[0] - 6, { size: 8, style: 'bold' });
+  setText(String(quantity), starts[1] + 2, y, { size: 8 });
+  setText(money(unitPrice), starts[2] + widths[2] - 2, y, { size: 8, align: 'right' });
+  setText(money(calc.precioVenta), starts[3] + widths[3] - 2, y, { size: 8, align: 'right' });
+  y += rowHeight;
+  doc.setDrawColor(232, 229, 221);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 10;
+
+  ensureSpace(28);
+  const totalWidth = 76;
+  const totalX = pageWidth - margin - totalWidth;
+  doc.setFillColor(255, 250, 235);
+  doc.setDrawColor(255, 237, 0);
+  doc.roundedRect(totalX, y, totalWidth, 23, 2, 2, 'FD');
+  setText('TOTAL DE LA COTIZACIÓN', totalX + 5, y + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
+  setText(money(calc.precioVenta), totalX + 5, y + 17, { size: 15, style: 'bold', color: [227, 6, 19] });
+  y += 34;
+
+  ensureSpace(15);
+  doc.setDrawColor(232, 229, 221);
+  doc.line(margin, y, pageWidth - margin, y);
+  setText('Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.', pageWidth / 2, y + 8, { size: 8, color: [92, 92, 92], align: 'center' });
+
+  const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
+  doc.save(`${reference}-${safeName}.pdf`);
 }
 
 export function renderJobsView(container) {
