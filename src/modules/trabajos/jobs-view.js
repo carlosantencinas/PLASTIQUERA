@@ -263,6 +263,7 @@ function renderHistory(filters = {}) {
           <td>${money(Math.max(0,Number(job.calc.precioVenta||0)-(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0)))}</td>
           <td><div class="job-actions">
             <button type="button" data-quote="${job.id}" class="job-action">Descargar PDF</button>
+            ${((job.data.estadoTrabajo || "realizado") === "realizado" && job.data.productoId && appState.products.some(product=>product.id===job.data.productoId)) ? `<button type="button" data-add-production="${job.id}" class="job-action">Agregar producción</button>` : ""}
             <button type="button" data-job-payment="${job.id}" class="job-action">Registrar pago</button>
             ${job.data.estadoTrabajo !== 'realizado' ? `<button type="button" data-mark-realized="${job.id}" class="job-action">Marcar realizado</button>` : `<button type="button" data-duplicate="${job.id}" class="job-action">Copiar a nueva cotización</button>`}
             <button type="button" data-edit="${job.id}" class="job-action">Editar</button>
@@ -906,6 +907,7 @@ export function renderJobsView(container) {
       return;
     }
     const quoteButton = event.target.closest('[data-quote]');
+    const addProductionButton = event.target.closest('[data-add-production]');
     const productionLabel = event.target.closest('[data-production-label]');
     const printAllLabels = event.target.closest('[data-print-production-all]');
     const editButton = event.target.closest('[data-edit]');
@@ -935,6 +937,10 @@ export function renderJobsView(container) {
         paymentButton.disabled=false;
         window.alert('No se pudo guardar el pago: '+error.message);
       });
+      return;
+    }
+    if (addProductionButton) {
+      window.dispatchEvent(new CustomEvent('plastiqueria:add-production-request',{detail:{jobId:addProductionButton.dataset.addProduction}}));
       return;
     }
     if (productionLabel) {
