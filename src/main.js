@@ -253,6 +253,15 @@ window.addEventListener('plastiqueria:saved',event=>{
     event.detail.persistence=Promise.resolve(false);
   }
 });
+window.addEventListener('plastiqueria:add-production-request',event=>{
+  const jobId=event.detail?.jobId;
+  if(!jobId)return;
+  if(location.hash!=='#productos')history.pushState(null,'','#productos');
+  navigate('#productos');
+  const button=managementRoot.querySelector('[data-production-batch="'+CSS.escape(String(jobId))+'"]');
+  if(button)button.click();
+  else window.alert('No se encontró la acción de producción para este trabajo. Verifica que esté realizado y vinculado a un producto.');
+});
 window.addEventListener('plastiqueria:edit-job-request',event=>{
   const jobId=event.detail?.jobId;
   if(!jobId)return;
