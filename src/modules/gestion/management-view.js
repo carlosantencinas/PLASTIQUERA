@@ -364,7 +364,7 @@ function renderCompletedJobs(root, query='') {
       </div>
       <div class="production-job-actions">
         ${available > 0 ? `<button type="button" class="management-button product-quick-sale" data-sell-job="${esc(job.id)}">Vender unidades</button>` : ''}
-        <button type="button" class="management-button secondary" data-production-batch="${esc(job.id)}">+ Registrar reimpresión</button>
+        <button type="button" class="management-button secondary" data-production-batch="${esc(job.id)}">+ Agregar producción</button>
         <details class="production-new-product"><summary>Crear producto nuevo desde este trabajo</summary><div class="production-new-fields">
           <input data-new-name="${esc(job.id)}" value="${esc(job.data.nombre)}" aria-label="Nombre del producto" placeholder="Nombre del producto">
           <select data-new-type="${esc(job.id)}" aria-label="Tipo de producto">${PRODUCT_TYPES.map(([code,label])=>`<option value="${code}" ${prefix===code?'selected':''}>${label}</option>`).join('')}</select>
