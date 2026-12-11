@@ -35,7 +35,6 @@ async function requestProductionBatchOptions(job, consumptions) {
       <div class="batch-material-fields" hidden>${rows||'<p>No hay materiales para modificar.</p>'}</div>
       <div class="production-batch-actions"><button type="button" class="management-button secondary" data-batch-cancel>Cancelar</button><button type="submit" class="management-button">Agregar producción</button></div>
     </form>`;
-    const quantityToggle=null;
     const materialToggle=dialog.querySelector('#batch-material-change');
     materialToggle.addEventListener('change',()=>{dialog.querySelector('.batch-material-fields').hidden=!materialToggle.checked;});
     dialog.querySelectorAll('[data-change-material]').forEach(check=>{
