@@ -29,16 +29,14 @@ async function requestProductionBatchOptions(job, consumptions) {
     const dialog=document.createElement('dialog');
     dialog.className='production-batch-dialog';
     dialog.innerHTML=`<form method="dialog" class="production-batch-form">
-      <div class="production-batch-head"><p class="eyebrow">PRODUCCIÓN</p><h3>Registrar reimpresión</h3><p>La receta original se conserva automáticamente. Marca solamente los cambios que deseas realizar.</p></div>
-      <label class="batch-change-toggle"><input type="checkbox" id="batch-quantity-change"> Modificar cantidades</label>
-      <div class="batch-quantity-fields" hidden><label>Piezas producidas<input name="produced" type="number" min="1" step="1" value="1" required></label><label>Piezas fallidas<input name="failed" type="number" min="0" step="1" value="0" required></label></div>
+      <div class="production-batch-head"><p class="eyebrow">PRODUCCIÓN</p><h3>Agregar producción al mismo trabajo</h3><p>Se conservará esta cotización y producto. El consumo de filamento se calculará con la receta original.</p></div>
+      <div class="batch-quantity-fields"><label>Cantidad adicional a producir<input name="produced" type="number" min="1" step="1" value="1" required></label><label>Piezas fallidas<input name="failed" type="number" min="0" step="1" value="0" required></label></div>
       <label class="batch-change-toggle"><input type="checkbox" id="batch-material-change"> Cambiar material o color</label>
       <div class="batch-material-fields" hidden>${rows||'<p>No hay materiales para modificar.</p>'}</div>
-      <div class="production-batch-actions"><button type="button" class="management-button secondary" data-batch-cancel>Cancelar</button><button type="submit" class="management-button">Registrar reimpresión</button></div>
+      <div class="production-batch-actions"><button type="button" class="management-button secondary" data-batch-cancel>Cancelar</button><button type="submit" class="management-button">Agregar producción</button></div>
     </form>`;
-    const quantityToggle=dialog.querySelector('#batch-quantity-change');
+    const quantityToggle=null;
     const materialToggle=dialog.querySelector('#batch-material-change');
-    quantityToggle.addEventListener('change',()=>{dialog.querySelector('.batch-quantity-fields').hidden=!quantityToggle.checked;dialog.querySelectorAll('.batch-quantity-fields input').forEach(input=>input.disabled=!quantityToggle.checked);});
     materialToggle.addEventListener('change',()=>{dialog.querySelector('.batch-material-fields').hidden=!materialToggle.checked;});
     dialog.querySelectorAll('[data-change-material]').forEach(check=>{
       check.addEventListener('change',()=>{dialog.querySelector('[data-material-choice="'+check.dataset.changeMaterial+'"]').disabled=!check.checked;});
@@ -50,8 +48,8 @@ async function requestProductionBatchOptions(job, consumptions) {
     dialog.addEventListener('close',()=>finish(null));
     dialog.addEventListener('submit',event=>{
       event.preventDefault();
-      const produced=quantityToggle.checked?Number(dialog.querySelector('[name="produced"]').value):1;
-      const failed=quantityToggle.checked?Number(dialog.querySelector('[name="failed"]').value):0;
+      const produced=Number(dialog.querySelector('[name="produced"]').value);
+      const failed=Number(dialog.querySelector('[name="failed"]').value);
       if(!Number.isSafeInteger(produced)||produced<=0||!Number.isSafeInteger(failed)||failed<0||failed>produced){alert('Revisa las cantidades: las piezas fallidas deben estar entre cero y las producidas.');return;}
       const revised=consumptions.map((row,index)=>{
         const check=dialog.querySelector('[data-change-material="'+index+'"]');
@@ -59,7 +57,7 @@ async function requestProductionBatchOptions(job, consumptions) {
         return check?.checked?{...row,materialId:select.value}:row;
       });
       if(revised.some(row=>!row.materialId)){alert('Selecciona el nuevo filamento para cada cambio marcado.');return;}
-      finish({produced,failed,consumptions:revised,quantityChanged:quantityToggle.checked});
+      finish({produced,failed,consumptions:revised,quantityChanged:true});
     });
     document.body.append(dialog);
     dialog.showModal();
@@ -457,7 +455,7 @@ function renderProductsTable(root, filters = {}) {
       const qty=pieces(j),sold=appState.sales.filter(x=>x.jobId===j.id).reduce((n,x)=>n+Number(x.cantidad||1),0),available=Math.max(0,qty-sold),variant=vs.find(v=>v.id===j.data?.variantId),jobStatus=j.data?.estadoTrabajo||'realizado',statusLabel=jobStatus==='realizado'?'Realizado':jobStatus==='pendiente'?'Pendiente':'Cotización';
       return `<article class="catalog-dashboard-job"><div class="catalog-dashboard-job-title"><b>${esc(j.data?.nombre||p.nombre)}</b><span class="catalog-job-status status-${esc(jobStatus)}">${statusLabel}</span></div><small>${esc(j.data?.cliente||'Sin cliente')} · ${dateText(j.data?.fecha)}</small>
       <div class="catalog-dashboard-job-metrics"><span><b>${qty}</b> prod.</span><span><b>${sold}</b> vend.</span><span><b>${available}</b> disp.</span></div>
-      <div class="catalog-dashboard-job-controls"><select data-existing-variant="${esc(j.id)}" ${!vs.length?'disabled':''} aria-label="Variante del trabajo"><option value="">${vs.length?'Sin variante':'Sin variantes'}</option>${vs.map(v=>`<option value="${esc(v.id)}" ${variant?.id===v.id?'selected':''}>${esc(v.codigo)} · ${esc(v.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar variante</button>${available&&jobStatus==='realizado'? `<button class="management-button" data-sell-job="${esc(j.id)}">Venta</button>`:''}${jobStatus==='realizado'? `<button class="management-button secondary" data-production-batch="${esc(j.id)}">Reimpresión</button>`:''}</div>
+      <div class="catalog-dashboard-job-controls"><select data-existing-variant="${esc(j.id)}" ${!vs.length?'disabled':''} aria-label="Variante del trabajo"><option value="">${vs.length?'Sin variante':'Sin variantes'}</option>${vs.map(v=>`<option value="${esc(v.id)}" ${variant?.id===v.id?'selected':''}>${esc(v.codigo)} · ${esc(v.nombre)}</option>`).join('')}</select><button class="management-link" data-assign-existing="${esc(j.id)}">Guardar variante</button>${available&&jobStatus==='realizado'? `<button class="management-button" data-sell-job="${esc(j.id)}">Venta</button>`:''}${jobStatus==='realizado'? `<button class="management-button secondary" data-production-batch="${esc(j.id)}">Agregar producción</button>`:''}</div>
       <details class="catalog-dashboard-history"><summary>Historial de ventas y lotes</summary>${appState.sales.filter(x=>x.jobId===j.id).map(x=>`<p>${dateText(x.fecha)} · ${x.cantidad||1} unidades · ${money(x.monto)}</p>`).join('')}${(j.data.productionBatches||[]).map(x=>`<p>${dateText(x.date)} · ${x.producedQuantity} producidas · ${x.sellableQuantity} vendibles · ${x.status==='reversed'?'Revertida':'Activa'} ${x.status==='reversed'?'':`<button class="management-link danger" data-reverse-production-batch="${esc(j.id)}" data-batch-id="${esc(x.id)}">Revertir</button>`}</p>`).join('')}</details></article>`;
     }).join('');
     const variantRows=vs.map(v=>{
@@ -1170,7 +1168,7 @@ function attachProducts(root) {
         const persisted=await saveAppState();
         if(!persisted) throw new Error('Firestore no confirmó el guardado. Se restauraron los datos de esta operación en pantalla.');
         renderManagementView(root,'products');
-        notify('Reimpresión registrada y guardada: '+batch.sellableQuantity+' piezas vendibles.');
+        notify('Producción adicional registrada: '+batch.sellableQuantity+' piezas vendibles. Se descontó el filamento y se actualizó el stock del mismo producto.');
       }catch(error){
         job.data=previousJobData;
         appState.products.splice(0,appState.products.length,...previousProducts);
