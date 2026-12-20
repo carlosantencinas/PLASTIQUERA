@@ -368,9 +368,9 @@ async function openQuote(job) {
   const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 16;
+  const margin = 11;
   const contentWidth = pageWidth - margin * 2;
-  let y = 16;
+  let y = 8;
 
   const setText = (value, x, top, options = {}) => {
     doc.setFont(options.font || 'helvetica', options.style || 'normal');
@@ -379,22 +379,22 @@ async function openQuote(job) {
     doc.text(Array.isArray(value) ? value : String(value ?? ''), x, top, options.align ? { align: options.align } : undefined);
   };
   const ensureSpace = (height) => {
-    if (y + height > pageHeight - 18) {
+    if (y + height > pageHeight - 12) {
       doc.addPage();
-      y = 18;
+      y = 12;
     }
   };
   const sectionTitle = (label) => {
-    ensureSpace(12);
+    ensureSpace(8);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(9.5);
     doc.setTextColor(29, 29, 27);
     doc.text(label, margin, y);
-    y += 5;
+    y += 3.5;
     doc.setDrawColor(227, 6, 19);
-    doc.setLineWidth(0.45);
+    doc.setLineWidth(0.35);
     doc.line(margin, y, pageWidth - margin, y);
-    y += 6;
+    y += 3.5;
   };
   const drawCell = (text, x, top, width, options = {}) => {
     const lines = doc.splitTextToSize(String(text ?? ''), width);
@@ -404,57 +404,57 @@ async function openQuote(job) {
 
   if (logo) {
     const ratio = logo.width / logo.height;
-    const w = Math.min(66, 28 * ratio);
+    const w = Math.min(58, 22 * ratio);
     const h = w / ratio;
     doc.addImage(logo.data, 'PNG', margin, y, w, h);
   } else {
-    setText('AM3D', margin, y + 10, { size: 24, style: 'bold', color: [227, 6, 19] });
+    setText('AM3D', margin, y + 8, { size: 21, style: 'bold', color: [227, 6, 19] });
   }
-  setText('IMPRESIÓN 3D · COTIZACIÓN', margin, y + 33, { size: 8, color: [92, 92, 92] });
-  setText(reference, pageWidth - margin, y + 8, { size: 10, style: 'bold', align: 'right' });
-  setText(date, pageWidth - margin, y + 15, { size: 9, color: [92, 92, 92], align: 'right' });
-  y += 36;
+  setText('IMPRESIÓN 3D · COTIZACIÓN', margin, y + 23, { size: 7, color: [92, 92, 92] });
+  setText(reference, pageWidth - margin, y + 6, { size: 9, style: 'bold', align: 'right' });
+  setText(date, pageWidth - margin, y + 12, { size: 8, color: [92, 92, 92], align: 'right' });
+  setText('TOTAL DE LA COTIZACIÓN', pageWidth - margin, y + 20, { size: 6.5, style: 'bold', color: [92, 92, 92], align: 'right' });
+  setText(money(calc.precioVenta), pageWidth - margin, y + 29, { size: 16, style: 'bold', color: [227, 6, 19], align: 'right' });
+  y += 32;
   doc.setDrawColor(227, 6, 19);
-  doc.setLineWidth(1.1);
+  doc.setLineWidth(0.8);
   doc.line(margin, y, pageWidth - margin, y);
-  y += 8;
+  y += 4;
 
-  setText('Cotización', margin, y, { size: 22, style: 'bold' });
-  y += 7;
-  setText('Propuesta económica para el trabajo solicitado.', margin, y, { size: 9, color: [92, 92, 92] });
-  y += 8;
+  setText('Cotización', margin, y, { size: 17, style: 'bold' });
+  y += 6;
 
   const boxGap = 5;
   const boxWidth = (contentWidth - boxGap) / 2;
   const boxTop = y;
   doc.setFillColor(250, 250, 248);
   doc.setDrawColor(232, 229, 221);
-  doc.roundedRect(margin, boxTop, boxWidth, 22, 2, 2, 'FD');
-  doc.roundedRect(margin + boxWidth + boxGap, boxTop, boxWidth, 22, 2, 2, 'FD');
-  setText('CLIENTE', margin + 4, boxTop + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
-  drawCell(data.cliente || 'Cliente', margin + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
-  setText('TRABAJO', margin + boxWidth + boxGap + 4, boxTop + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
-  drawCell(data.nombre || 'Trabajo', margin + boxWidth + boxGap + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
-  y += 26;
+  doc.roundedRect(margin, boxTop, boxWidth, 16, 1.5, 1.5, 'FD');
+  doc.roundedRect(margin + boxWidth + boxGap, boxTop, boxWidth, 16, 1.5, 1.5, 'FD');
+  setText('CLIENTE', margin + 3, boxTop + 5, { size: 6, style: 'bold', color: [92, 92, 92] });
+  drawCell(data.cliente || 'Cliente', margin + 3, boxTop + 11, boxWidth - 6, { size: 8, style: 'bold', leading: 3.5 });
+  setText('TRABAJO', margin + boxWidth + boxGap + 3, boxTop + 5, { size: 6, style: 'bold', color: [92, 92, 92] });
+  drawCell(data.nombre || 'Trabajo', margin + boxWidth + boxGap + 3, boxTop + 11, boxWidth - 6, { size: 8, style: 'bold', leading: 3.5 });
+  y += 19;
 
   if (data.descripcion) {
     sectionTitle('Descripción');
     const descLines = doc.splitTextToSize(String(data.descripcion), contentWidth);
     ensureSpace(descLines.length * 5 + 4);
     setText(descLines, margin, y, { size: 9, color: [70, 83, 106] });
-    y += descLines.length * 4.5 + 3;
+    y += descLines.length * 3.8 + 1.5;
   }
 
   if (referenceImage) {
     sectionTitle('Imagen de referencia');
     const maxW = contentWidth;
-    const maxH = 78;
+    const maxH = 58;
     const scale = Math.min(maxW / referenceImage.width, maxH / referenceImage.height);
     const imageW = referenceImage.width * scale;
     const imageH = referenceImage.height * scale;
     ensureSpace(imageH + 5);
     doc.addImage(referenceImage.data, 'PNG', margin + (contentWidth - imageW) / 2, y, imageW, imageH);
-    y += imageH + 4;
+    y += imageH + 2;
   }
 
   const materialRows = (Array.isArray(data.materiales) ? data.materiales : []).map(row => {
@@ -470,14 +470,14 @@ async function openQuote(job) {
     const col1 = contentWidth * 0.43;
     const col2 = contentWidth - col1;
     doc.setFillColor(255, 250, 235);
-    doc.rect(margin, y - 4, contentWidth, 9, 'F');
+    doc.rect(margin, y - 3, contentWidth, 7, 'F');
     setText('MATERIAL', margin + 3, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] });
     setText('COLOR A UTILIZAR', margin + col1 + 3, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] });
-    y += 10;
+    y += 7;
     materialRows.forEach(row => {
-      const h1 = doc.splitTextToSize(row.materialType, col1 - 7).length * 4.5;
-      const h2 = doc.splitTextToSize(row.colorName, col2 - 7).length * 4.5;
-      const rowHeight = Math.max(8, h1, h2) + 2;
+      const h1 = doc.splitTextToSize(row.materialType, col1 - 7).length * 3.8;
+      const h2 = doc.splitTextToSize(row.colorName, col2 - 7).length * 3.8;
+      const rowHeight = Math.max(6, h1, h2) + 1;
       ensureSpace(rowHeight);
       drawCell(row.materialType, margin + 3, y, col1 - 7, { size: 8 });
       drawCell(row.colorName, margin + col1 + 3, y, col2 - 7, { size: 8 });
@@ -485,19 +485,19 @@ async function openQuote(job) {
       doc.line(margin, y + rowHeight - 2, pageWidth - margin, y + rowHeight - 2);
       y += rowHeight;
     });
-    y += 3;
+    y += 1;
   }
 
   sectionTitle('Detalle de la cotización');
   const widths = [contentWidth * 0.43, contentWidth * 0.15, contentWidth * 0.2, contentWidth * 0.22];
   const starts = [margin, margin + widths[0], margin + widths[0] + widths[1], margin + widths[0] + widths[1] + widths[2]];
   doc.setFillColor(255, 250, 235);
-  doc.rect(margin, y - 4, contentWidth, 10, 'F');
+  doc.rect(margin, y - 3, contentWidth, 7, 'F');
   ['DETALLE', 'CANT.', 'PRECIO UNIT.', 'TOTAL'].forEach((label, i) => setText(label, starts[i] + 2, y + 2, { size: 7, style: 'bold', color: [92, 92, 92] }));
-  y += 11;
+  y += 7;
   const itemDescription = data.nombre || 'Trabajo';
   const itemLines = doc.splitTextToSize(itemDescription, widths[0] - 6);
-  const rowHeight = Math.max(12, itemLines.length * 4.5 + 5);
+  const rowHeight = Math.max(8, itemLines.length * 3.8 + 3);
   ensureSpace(rowHeight);
   drawCell(itemDescription, starts[0] + 2, y, widths[0] - 6, { size: 8, style: 'bold' });
   setText(String(quantity), starts[1] + 2, y, { size: 8 });
@@ -506,22 +506,12 @@ async function openQuote(job) {
   y += rowHeight;
   doc.setDrawColor(232, 229, 221);
   doc.line(margin, y, pageWidth - margin, y);
-  y += 6;
+  y += 3;
 
-  ensureSpace(28);
-  const totalWidth = 76;
-  const totalX = pageWidth - margin - totalWidth;
-  doc.setFillColor(255, 250, 235);
-  doc.setDrawColor(255, 237, 0);
-  doc.roundedRect(totalX, y, totalWidth, 23, 2, 2, 'FD');
-  setText('TOTAL DE LA COTIZACIÓN', totalX + 5, y + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
-  setText(money(calc.precioVenta), totalX + 5, y + 17, { size: 15, style: 'bold', color: [227, 6, 19] });
-  y += 27;
-
-  ensureSpace(15);
+  ensureSpace(10);
   doc.setDrawColor(232, 229, 221);
   doc.line(margin, y, pageWidth - margin, y);
-  setText('Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.', pageWidth / 2, y + 8, { size: 8, color: [92, 92, 92], align: 'center' });
+  setText('Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.', pageWidth / 2, y + 6, { size: 7, color: [92, 92, 92], align: 'center' });
 
   const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
   const fileName = `${reference}-${safeName}.pdf`;
