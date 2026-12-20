@@ -338,7 +338,7 @@ function colorNameFromHex(value) {
     ['Amarillo','#fdd835'],['Verde','#269b62'],['Naranja','#f28c28'],['Morado','#8e55b8'],
     ['Rosa','#e879a8'],['Marrón','#795548'],['Gris','#8b929e'],['Plateado','#b9c0ca'],
     ['Dorado','#c9a227'],['Celeste','#87ceeb'],['Turquesa','#40bfc1'],['Violeta','#7f3fbf'],
-    ['Beige','#d8c3a5'],['透明','#ffffff']
+    ['Beige','#d8c3a5']
   ];
   const rgb = hex.slice(1).match(/../g).map(part => parseInt(part,16));
   const nearest = palette.map(([name,color]) => ({
