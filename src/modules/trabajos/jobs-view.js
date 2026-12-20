@@ -358,7 +358,7 @@ async function openQuote(job) {
   const quantity = Math.max(0, Number(data.piezasVendibles ?? 1));
   const unitPrice = quantity > 1 ? calc.precioUnitario : calc.precioVenta;
   const date = new Date(data.fecha || Date.now()).toLocaleDateString('es-BO');
-  const reference = \`COT-\${new Date(data.fecha || Date.now()).getFullYear()}-\${String(job.id).slice(-8).toUpperCase()}\`;
+  const reference = `COT-${new Date(data.fecha || Date.now()).getFullYear()}-${String(job.id).slice(-8).toUpperCase()}`;
   const brandLogoUrl = new URL(import.meta.env.BASE_URL + 'imagotipo.svg', window.location.href).href;
   const [logo, referenceImage] = await Promise.all([
     loadImageAsPng(brandLogoUrl),
@@ -534,19 +534,19 @@ async function openQuote(job) {
   }
 
   const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
-  const fileName = \`\${reference}-\${safeName}.pdf\`;
+  const fileName = `${reference}-${safeName}.pdf`;
   const previewUrl = doc.output('bloburl');
   const dialog = document.createElement('dialog');
   dialog.className = 'quote-preview-dialog';
-  dialog.innerHTML = \`
+  dialog.innerHTML = `
     <div class="quote-preview-toolbar">
-      <div><strong>Vista previa de cotización</strong><small>\${escapeText(reference)} · Revisa el documento antes de descargarlo.</small></div>
+      <div><strong>Vista previa de cotización</strong><small>${escapeText(reference)} · Revisa el documento antes de descargarlo.</small></div>
       <div class="quote-preview-actions">
         <button type="button" class="job-action" data-quote-download>Descargar PDF</button>
         <button type="button" class="job-action" data-quote-close>Cerrar</button>
       </div>
     </div>
-    <iframe title="Vista previa de cotización PDF" src="\${previewUrl}"></iframe>\`;
+    <iframe title="Vista previa de cotización PDF" src="${previewUrl}"></iframe>`;
   const closePreview = () => { URL.revokeObjectURL(previewUrl); dialog.remove(); };
   dialog.querySelector('[data-quote-download]').addEventListener('click', () => doc.save(fileName));
   dialog.querySelector('[data-quote-close]').addEventListener('click', closePreview);
