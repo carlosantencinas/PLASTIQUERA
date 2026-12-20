@@ -330,6 +330,23 @@ async function loadImageAsPng(url) {
   });
 }
 
+function colorNameFromHex(value) {
+  const hex = String(value || '').trim().toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(hex)) return '';
+  const palette = [
+    ['Blanco','#ffffff'],['Negro','#202124'],['Rojo','#e53935'],['Azul','#2878d0'],
+    ['Amarillo','#fdd835'],['Verde','#269b62'],['Naranja','#f28c28'],['Morado','#8e55b8'],
+    ['Rosa','#e879a8'],['Marrón','#795548'],['Gris','#8b929e'],['Plateado','#b9c0ca'],
+    ['Dorado','#c9a227'],['Celeste','#87ceeb'],['Turquesa','#40bfc1'],['Violeta','#7f3fbf'],
+    ['Beige','#d8c3a5'],['透明','#ffffff']
+  ];
+  const rgb = hex.slice(1).match(/../g).map(part => parseInt(part,16));
+  const nearest = palette.map(([name,color]) => ({
+    name, distance: color.slice(1).match(/../g).reduce((sum,part,index)=>sum+(parseInt(part,16)-rgb[index])**2,0)
+  })).sort((a,b)=>a.distance-b.distance)[0];
+  return nearest && nearest.distance < 42000 ? nearest.name : 'Color personalizado';
+}
+
 async function openQuote(job) {
   const JsPDF = window.jspdf?.jsPDF;
   if (!JsPDF) {
@@ -396,16 +413,16 @@ async function openQuote(job) {
   setText('IMPRESIÓN 3D · COTIZACIÓN', margin, y + 33, { size: 8, color: [92, 92, 92] });
   setText(reference, pageWidth - margin, y + 8, { size: 10, style: 'bold', align: 'right' });
   setText(date, pageWidth - margin, y + 15, { size: 9, color: [92, 92, 92], align: 'right' });
-  y += 42;
+  y += 36;
   doc.setDrawColor(227, 6, 19);
   doc.setLineWidth(1.1);
   doc.line(margin, y, pageWidth - margin, y);
-  y += 11;
+  y += 8;
 
   setText('Cotización', margin, y, { size: 22, style: 'bold' });
   y += 7;
   setText('Propuesta económica para el trabajo solicitado.', margin, y, { size: 9, color: [92, 92, 92] });
-  y += 12;
+  y += 8;
 
   const boxGap = 5;
   const boxWidth = (contentWidth - boxGap) / 2;
@@ -418,14 +435,14 @@ async function openQuote(job) {
   drawCell(data.cliente || 'Cliente', margin + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
   setText('TRABAJO', margin + boxWidth + boxGap + 4, boxTop + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
   drawCell(data.nombre || 'Trabajo', margin + boxWidth + boxGap + 4, boxTop + 14, boxWidth - 8, { size: 9, style: 'bold' });
-  y += 31;
+  y += 26;
 
   if (data.descripcion) {
     sectionTitle('Descripción');
     const descLines = doc.splitTextToSize(String(data.descripcion), contentWidth);
     ensureSpace(descLines.length * 5 + 4);
     setText(descLines, margin, y, { size: 9, color: [70, 83, 106] });
-    y += descLines.length * 5 + 5;
+    y += descLines.length * 4.5 + 3;
   }
 
   if (referenceImage) {
@@ -437,14 +454,14 @@ async function openQuote(job) {
     const imageH = referenceImage.height * scale;
     ensureSpace(imageH + 5);
     doc.addImage(referenceImage.data, 'PNG', margin + (contentWidth - imageW) / 2, y, imageW, imageH);
-    y += imageH + 7;
+    y += imageH + 4;
   }
 
   const materialRows = (Array.isArray(data.materiales) ? data.materiales : []).map(row => {
     const material = getMaterialById(row.materialId);
     const materialName = material?.nombre || 'Material manual';
     const materialType = materialName.match(/\b(PLA\+?|PETG\+?|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET)\b/i)?.[0]?.toUpperCase() || materialName;
-    const colorName = material ? (material.colorHex || row.color || 'Color no definido') : (row.color || 'Color no especificado');
+    const colorName = material ? (colorNameFromHex(material.colorHex) || String(material.nombre || row.color || 'Color no definido').trim()) : (row.color || 'Color no especificado');
     return { materialType, colorName };
   }).filter(row => row.materialType || row.colorName);
 
@@ -468,7 +485,7 @@ async function openQuote(job) {
       doc.line(margin, y + rowHeight - 2, pageWidth - margin, y + rowHeight - 2);
       y += rowHeight;
     });
-    y += 5;
+    y += 3;
   }
 
   sectionTitle('Detalle de la cotización');
@@ -489,7 +506,7 @@ async function openQuote(job) {
   y += rowHeight;
   doc.setDrawColor(232, 229, 221);
   doc.line(margin, y, pageWidth - margin, y);
-  y += 10;
+  y += 6;
 
   ensureSpace(28);
   const totalWidth = 76;
@@ -499,7 +516,7 @@ async function openQuote(job) {
   doc.roundedRect(totalX, y, totalWidth, 23, 2, 2, 'FD');
   setText('TOTAL DE LA COTIZACIÓN', totalX + 5, y + 7, { size: 7, style: 'bold', color: [92, 92, 92] });
   setText(money(calc.precioVenta), totalX + 5, y + 17, { size: 15, style: 'bold', color: [227, 6, 19] });
-  y += 34;
+  y += 27;
 
   ensureSpace(15);
   doc.setDrawColor(232, 229, 221);
@@ -507,7 +524,26 @@ async function openQuote(job) {
   setText('Gracias por considerar a AGENCIA DE MODELOS 3D para su proyecto.', pageWidth / 2, y + 8, { size: 8, color: [92, 92, 92], align: 'center' });
 
   const safeName = String(data.nombre || 'cotizacion').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'cotizacion';
-  doc.save(`${reference}-${safeName}.pdf`);
+  const fileName = `${reference}-${safeName}.pdf`;
+  const previewUrl = doc.output('bloburl');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'quote-preview-dialog';
+  dialog.innerHTML = `
+    <div class="quote-preview-toolbar">
+      <div><strong>Vista previa de cotización</strong><small>${escapeText(reference)} · Revisa el documento antes de descargarlo.</small></div>
+      <div class="quote-preview-actions">
+        <button type="button" class="job-action" data-quote-download>Descargar PDF</button>
+        <button type="button" class="job-action" data-quote-close>Cerrar</button>
+      </div>
+    </div>
+    <iframe title="Vista previa de cotización PDF" src="${previewUrl}"></iframe>`;
+  const closePreview = () => { URL.revokeObjectURL(previewUrl); dialog.remove(); };
+  dialog.querySelector('[data-quote-download]').addEventListener('click', () => doc.save(fileName));
+  dialog.querySelector('[data-quote-close]').addEventListener('click', closePreview);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); closePreview(); });
+  dialog.addEventListener('click', event => { if (event.target === dialog) closePreview(); });
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 export function renderJobsView(container) {
