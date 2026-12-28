@@ -422,7 +422,10 @@ function logicalColumnIndex(row, targetCell) {
 
 function sortTableByHeader(header) {
   if (!(header instanceof HTMLTableCellElement) || header.tagName !== 'TH') return;
+  const headerLabel = String(header.dataset.sortLabel || header.innerText || '').replace(/\\s+/g, ' ').trim();
   if (header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
+  // Las columnas de acciones o sin título no contienen datos comparables.
+  if (!headerLabel || /^(?:acciones?|opciones?)$/i.test(headerLabel)) return;
   if (header.querySelector('button,input,select,a,textarea,[role="button"]')) return;
 
   const table = header.closest('table');
@@ -509,7 +512,23 @@ function enhanceTableColumnFilters(root = document) {
   if (root instanceof HTMLTableElement) tables.push(root);
   if (root.querySelectorAll) tables.push(...root.querySelectorAll('table'));
   tables.forEach(table => {
-    if (table.dataset.globalColumnFilters === 'ready' || !table.tHead?.rows.length) return;
+    if (!table.tHead?.rows.length) return;
+    // Prepara todas las cabeceras de datos, también en tablas con filtros propios.
+    [...table.tHead.rows[0].cells].forEach(header => {
+      const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\\s+/g, ' ').trim();
+      const hasControls = Boolean(header.querySelector('button,input,select,a,textarea,[role="button"]'));
+      const nonDataColumn = !label || /^(?:acciones?|opciones?)$/i.test(label);
+      if (nonDataColumn || hasControls || header.colSpan > 1 || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) {
+        header.dataset.sortable = 'false';
+        header.removeAttribute('tabindex');
+        header.removeAttribute('aria-label');
+      } else {
+        header.dataset.sortable = 'true';
+        header.tabIndex = 0;
+        header.setAttribute('aria-label', 'Ordenar por ' + label);
+      }
+    });
+    if (table.dataset.globalColumnFilters === 'ready') return;
     if (table.tHead.querySelector('input,select')) {
       table.dataset.globalColumnFilters = 'existing';
       return;
