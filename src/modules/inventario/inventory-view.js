@@ -311,25 +311,31 @@ export function renderInventoryView(container) {
       if (!purchase) return;
       const candidates = inventoryState.materials.filter(item =>
         item.categoria === 'Filamento' &&
-        String(item.nombre || '').trim().toLowerCase() === String(purchase.nombre || '').trim().toLowerCase() &&
-        /^#[0-9a-f]{6}$/i.test(String(item.colorHex || ''))
+        String(item.nombre || '').trim().toLowerCase() === String(purchase.nombre || '').trim().toLowerCase()
       );
-      const uniqueColors = [...new Set(candidates.map(item => String(item.colorHex).toLowerCase()))];
-      const suggested = purchase.colorHex || (uniqueColors.length === 1 ? uniqueColors[0] : '');
-      const hint = uniqueColors.length > 1
-        ? '\\nColores existentes para este nombre: ' + uniqueColors.join(', ')
-        : '';
+      let selectedMaterial = null;
+      if (candidates.length === 1) selectedMaterial = candidates[0];
+      else if (candidates.length > 1) {
+        const options = candidates.map((item,index) =>
+          (index+1)+'. '+item.nombre+' · '+(item.colorHex||'sin color')+' · '+item.stock+' g'
+        ).join('\\n');
+        const choice = window.prompt('¿A qué registro de inventario corresponde esta compra?\\n'+options+'\\nEscribe el número. Si no corresponde a ninguno, deja vacío.', '1');
+        if (choice === null) return;
+        const index = Number(choice)-1;
+        if (choice.trim() && (!Number.isInteger(index) || !candidates[index])) { window.alert('Selección no válida.'); return; }
+        if (choice.trim()) selectedMaterial = candidates[index];
+      }
+      const suggested = selectedMaterial?.colorHex || purchase.colorHex || '';
       const value = window.prompt(
-        'Asigna el color de esta compra en formato hexadecimal (ej. #fafafa).' +
-        hint + '\\nDeja vacío para quitar la asignación.',
+        'Color de la compra en hexadecimal (ej. #fafafa).\\nDebe coincidir con el color del material elegido.',
         suggested
       );
       if (value === null) return;
       try {
-        updatePurchaseColor(purchase.id, value);
+        updatePurchaseColor(purchase.id, value, selectedMaterial?.id || '');
         saveAppState();
         refresh();
-        window.alert('Color de la compra actualizado. El stock físico no se modificó.');
+        window.alert('Compra actualizada y vinculada al material. No se modificó el stock físico ni el consumo de trabajos.');
       } catch (error) { window.alert(error.message); }
       return;
     }
