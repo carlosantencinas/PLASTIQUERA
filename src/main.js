@@ -354,76 +354,91 @@ if('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 
-// Ordenamiento común para todas las tablas de la aplicación.
-// Se aplica por delegación para cubrir también tablas que se renderizan dinámicamente.
+// Ordenamiento común de tablas: captura temprana para que otros manejadores
+// de clic no bloqueen el ordenamiento. Compatible con tablas dinámicas y múltiples tbody.
 const tableSortOriginalRows = new WeakMap();
 const tableSortState = new WeakMap();
 
 function sortableCellValue(cell) {
-  const explicit = cell?.dataset?.sort;
-  const raw = String(explicit ?? cell?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+  const raw = String(cell?.dataset?.sort ?? cell?.innerText ?? '').replace(/\s+/g, ' ').trim();
   if (!raw || raw === '—' || raw === '-') return { type: 'empty', value: '' };
-  if (/^\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}$/.test(raw)) {
-    const parts = raw.split(/[/-]/).map(Number);
-    const year = parts[2] < 100 ? 2000 + parts[2] : parts[2];
-    const date = new Date(year, parts[1] - 1, parts[0]).getTime();
+  const dateMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (dateMatch) {
+    const year = Number(dateMatch[3]) < 100 ? 2000 + Number(dateMatch[3]) : Number(dateMatch[3]);
+    const date = new Date(year, Number(dateMatch[2]) - 1, Number(dateMatch[1])).getTime();
     if (Number.isFinite(date)) return { type: 'number', value: date };
   }
-  const normalized = raw.replace(/(?:Bs\\.?|BOB|USD|US\\$|g|kg|mm|cm|%)/gi, '').replace(/[^\\d,.-]/g, '');
-  if (/^-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+)?(?:,\\d+)?$/.test(normalized) && /\\d/.test(normalized)) {
-    const number = Number(normalized.replace(/\\./g, '').replace(',', '.'));
+  const cleaned = raw.replace(/(?:Bs\.?|BOB|USD|US\$|g|kg|mm|cm|%)/gi, '').replace(/[^\d,.-]/g, '');
+  if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)?(?:,\d+)?$/.test(cleaned) && /\d/.test(cleaned)) {
+    const number = Number(cleaned.replace(/\./g, '').replace(',', '.'));
     if (Number.isFinite(number)) return { type: 'number', value: number };
   }
   return { type: 'text', value: raw.toLocaleLowerCase('es') };
 }
 
 document.addEventListener('click', event => {
-  const header = event.target.closest('table thead th');
-  if (!header || event.target.closest('button,input,select,a,textarea')) return;
+  const header = event.target instanceof Element ? event.target.closest('table thead th') : null;
+  if (!header || event.target.closest('button,input,select,a,textarea,[role="button"]')) return;
   const table = header.closest('table');
   const headerRow = header.parentElement;
   if (!table || !table.tBodies.length || headerRow !== table.tHead?.rows[0]) return;
   const columnIndex = [...headerRow.cells].indexOf(header);
-  if (columnIndex < 0) return;
+  if (columnIndex < 0 || header.colSpan > 1) return;
 
-  const body = table.tBodies[0];
-  const rows = [...body.rows];
+  const bodyRows = [...table.tBodies].flatMap(body => [...body.rows]);
+  const rows = bodyRows.filter(row => !row.classList.contains('global-table-filter-row'));
   if (rows.length < 2) return;
-  if (!tableSortOriginalRows.has(table)) tableSortOriginalRows.set(table, new Map(rows.map((row, index) => [row, index])));
+  if (!tableSortOriginalRows.has(table)) {
+    tableSortOriginalRows.set(table, new Map(rows.map((row, index) => [row, index])));
+  }
   const original = tableSortOriginalRows.get(table);
   const previous = tableSortState.get(table);
-  const direction = previous?.column === columnIndex ? (previous.direction === 'asc' ? 'desc' : previous.direction === 'desc' ? 'original' : 'asc') : 'asc';
+  const direction = previous?.column === columnIndex
+    ? (previous.direction === 'asc' ? 'desc' : previous.direction === 'desc' ? 'original' : 'asc')
+    : 'asc';
 
   if (direction === 'original') {
-    rows.sort((a, b) => (original.get(a) ?? 0) - (original.get(b) ?? 0));
+    rows.sort((a,b) => (original.get(a) ?? 0) - (original.get(b) ?? 0));
     tableSortState.delete(table);
   } else {
-    const values = rows.map(row => ({ row, cell: sortableCellValue(row.cells[columnIndex]) }));
     const factor = direction === 'asc' ? 1 : -1;
-    values.sort((a, b) => {
-      if (a.cell.type === 'empty' || b.cell.type === 'empty') {
-        if (a.cell.type === b.cell.type) return (original.get(a.row) ?? 0) - (original.get(b.row) ?? 0);
-        return a.cell.type === 'empty' ? 1 : -1;
+    rows.sort((a,b) => {
+      const av = sortableCellValue(a.cells[columnIndex]);
+      const bv = sortableCellValue(b.cells[columnIndex]);
+      if (av.type === 'empty' || bv.type === 'empty') {
+        if (av.type === bv.type) return (original.get(a) ?? 0) - (original.get(b) ?? 0);
+        return av.type === 'empty' ? 1 : -1;
       }
-      let comparison;
-      if (a.cell.type === 'number' && b.cell.type === 'number') comparison = a.cell.value - b.cell.value;
-      else comparison = String(a.cell.value).localeCompare(String(b.cell.value), 'es', { numeric: true, sensitivity: 'base' });
-      return comparison * factor || (original.get(a.row) ?? 0) - (original.get(b.row) ?? 0);
+      const cmp = av.type === 'number' && bv.type === 'number'
+        ? av.value - bv.value
+        : String(av.value).localeCompare(String(bv.value), 'es', {numeric:true,sensitivity:'base'});
+      return cmp * factor || (original.get(a) ?? 0) - (original.get(b) ?? 0);
     });
-    tableSortState.set(table, { column: columnIndex, direction });
+    tableSortState.set(table, {column:columnIndex,direction});
   }
-  rows.forEach(row => body.appendChild(row));
+
+  // Reinsertar solo filas de datos; mantiene filas auxiliares y filtros.
+  const rowSet = new Set(rows);
+  table.tBodies.forEach(body => {
+    const bodyData = [...body.rows].filter(row => rowSet.has(row));
+    if (bodyData.length) {
+      const fragment = document.createDocumentFragment();
+      bodyData.forEach(row => fragment.appendChild(row));
+      body.appendChild(fragment);
+    }
+  });
+  // Las tablas normales tienen un tbody; mover filas ordenadas en su conjunto.
+  if (table.tBodies.length === 1) rows.forEach(row => table.tBodies[0].appendChild(row));
 
   table.querySelectorAll('thead th').forEach(th => {
     th.removeAttribute('aria-sort');
-    th.classList.remove('is-sort-ascending', 'is-sort-descending');
+    th.classList.remove('is-sort-ascending','is-sort-descending');
   });
   if (direction !== 'original') {
-    header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+    header.setAttribute('aria-sort',direction === 'asc' ? 'ascending' : 'descending');
     header.classList.add(direction === 'asc' ? 'is-sort-ascending' : 'is-sort-descending');
   }
-});
-
+}, true);
 
 // Filtros por columna comunes para las tablas que aún no tienen filtros propios.
 // Las tablas con filtros específicos conservan su implementación actual.
