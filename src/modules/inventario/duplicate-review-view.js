@@ -37,7 +37,7 @@ export function renderDuplicateReviewView(container){
     <div class="duplicate-review-stats" id="duplicateReviewStats"></div>
     <div class="duplicate-review-toolbar"><label>Mostrar <select id="duplicateReviewFilter"><option value="pending">Pendientes</option><option value="all">Todos</option><option value="exact">Duplicados exactos</option><option value="similar">Colores / nombres similares</option><option value="separate">Marcados separados</option></select></label><span id="duplicateReviewCount"></span></div>
     <div id="duplicateReviewList"></div>
-    <aside class="duplicate-review-note"><strong>Antes de unir registros</strong><p>Esta revisión no modifica el stock ni fusiona materiales. Una unión real debe reasignar compras, consumos, ajustes y referencias de trabajos al material principal, recalcular existencias y preservar el historial. Por seguridad, primero clasifica los casos aquí.</p></aside>
+    <aside class="duplicate-review-note"><strong>Antes de unir registros</strong><p>La unificación conserva el material que elijas, suma existencias y reasigna compras, consumos, ajustes y referencias de trabajos. Revisa cuidadosamente fabricante, acabado y referencia antes de confirmar; la operación elimina el registro secundario.</p></aside>
   </section>`;
   const stats=container.querySelector('#duplicateReviewStats'),list=container.querySelector('#duplicateReviewList'),filter=container.querySelector('#duplicateReviewFilter');
   const persist=async(a,b,status)=>{
