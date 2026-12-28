@@ -540,13 +540,16 @@ function enhanceTableColumnFilters(root = document) {
     filterRow.className = 'global-table-filter-row';
     headers.forEach((header, index) => {
       const cell = document.createElement('th');
+      const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
+      const actionColumn = !label || /^(?:acción|acciones|opción|opciones)$/i.test(label);
+      const hasControls = Boolean(header.querySelector('button,input,select,a,textarea,[role="button"]'));
       if (header.colSpan > 1) {
         cell.colSpan = header.colSpan;
-      } else {
+      } else if (!actionColumn && !hasControls && header.dataset.sortable !== 'false' && !header.classList.contains('no-sort')) {
         const input = document.createElement('input');
         input.type = 'search';
         input.placeholder = 'Filtrar…';
-        input.setAttribute('aria-label', 'Filtrar columna ' + (header.innerText.trim() || index + 1));
+        input.setAttribute('aria-label', 'Filtrar columna ' + label);
         input.dataset.globalTableFilter = String(index);
         cell.appendChild(input);
       }
