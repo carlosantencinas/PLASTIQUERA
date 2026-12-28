@@ -5,6 +5,7 @@ import { replaceAppStateFromCloud } from './services/app-store.js';
 import { readSharedState, writeSharedState, subscribeSharedState, markSharedStateDirty, getPublicCatalogSyncError } from './services/cloud-store.js';
 import { renderJobsView } from './modules/trabajos/jobs-view.js';
 import { renderInventoryView } from './modules/inventario/inventory-view.js';
+import { renderFilamentManagementView } from './modules/inventario/filament-management-view.js';
 import { renderManagementView } from './modules/gestion/management-view.js';
 import { renderPublicCatalog } from './modules/catalogo/public-catalog.js';
 import { renderCatalogManagement } from './modules/catalogo/catalog-management.js';
@@ -34,6 +35,7 @@ app.innerHTML = `
         <a class="nav-link" href="#productos"><span>◇</span> Productos</a>
         <a class="nav-link" href="#catalogo-gestion"><span>▣</span> Gestionar catálogo</a>
         <a class="nav-link" href="#inventario"><span>▥</span> Inventario</a>
+        <a class="nav-link" href="#filamentos"><span>◉</span> Gestión de filamentos</a>
         <a class="nav-link" href="#compras"><span>＋</span> Compras</a>
         <a class="nav-link" href="#ventas"><span>↗</span> Ventas</a>
         <a class="nav-link" href="#clientes"><span>♙</span> Clientes</a>
@@ -50,6 +52,7 @@ app.innerHTML = `
       </header>
       <section id="jobs-root" hidden></section>
       <section id="inventory-root" hidden></section>
+      <section id="filament-root" hidden></section>
       <section id="management-root"></section>
       <section id="catalog-management-root" hidden></section>
       <section class="connection-panel"><div><p class="eyebrow">SERVICIOS</p><h2>Estado de almacenamiento</h2><p id="firebase-status"></p></div><span id="firebase-indicator" class="connection-indicator"></span></section>
@@ -60,6 +63,7 @@ const authScreen=document.querySelector('#auth-screen');
 const appShell=document.querySelector('#app-shell');
 const jobsRoot=document.querySelector('#jobs-root');
 const inventoryRoot=document.querySelector('#inventory-root');
+const filamentRoot=document.querySelector('#filament-root');
 const managementRoot=document.querySelector('#management-root');
 const catalogManagementRoot=document.querySelector('#catalog-management-root');
 const statusText=document.querySelector('#firebase-status');
@@ -79,6 +83,7 @@ function setStatus(message,label='Local',ready=false) {
 function navigate(hash) {
   const key=(hash||'inicio').replace(/^#/,'');
   const routes={
+    filamentos:['filaments',null,'Gestión de filamentos'],
     inicio:['management','dashboard','Panel principal'],
     trabajos:['jobs',null,'Trabajos'],
     productos:['management','products','Productos'],
@@ -95,8 +100,14 @@ function navigate(hash) {
   currentRoute=key;
   jobsRoot.hidden=route[0]!=='jobs';
   inventoryRoot.hidden=route[0]!=='inventory';
+  filamentRoot.hidden=route[0]!=='filaments';
+  if(route[0]==='filaments') {
+    try { renderFilamentManagementView(filamentRoot); }
+    catch(error) { showModuleError(filamentRoot,'Gestión de filamentos',error); }
+  }
   managementRoot.hidden=route[0]!=='management';
   catalogManagementRoot.hidden=route[0]!=='catalog';
+  filamentRoot.hidden=route[0]!=='filaments';
   if(route[0]==='catalog') {
     renderCatalogManagement(catalogManagementRoot).catch(error=>showModuleError(catalogManagementRoot,'Catálogo',error));
   }
