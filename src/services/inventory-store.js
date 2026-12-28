@@ -8,6 +8,7 @@ export const inventoryState = {
   materials: [],
   purchases: [],
   jobMovements: [],
+  stockAdjustments: [],
 };
 
 const makeId = prefix =>
@@ -17,6 +18,7 @@ export function loadInventorySnapshot(snapshot = {}) {
   inventoryState.materials = Array.isArray(snapshot.materials) ? structuredClone(snapshot.materials) : [];
   inventoryState.purchases = Array.isArray(snapshot.purchases) ? structuredClone(snapshot.purchases) : [];
   inventoryState.jobMovements = Array.isArray(snapshot.jobMovements) ? structuredClone(snapshot.jobMovements) : [];
+  inventoryState.stockAdjustments = Array.isArray(snapshot.stockAdjustments) ? structuredClone(snapshot.stockAdjustments) : [];
 }
 
 export function getMaterialById(id) {
@@ -114,6 +116,34 @@ export function recordPurchase(data) {
 /** El historial se elimina sin revertir la entrada de stock, por compatibilidad con 3DBoys. */
 export function deletePurchase(id) {
   inventoryState.purchases = inventoryState.purchases.filter(item => item.id !== id);
+}
+
+export function recordStockAdjustment(id, data = {}) {
+  const material = getMaterialById(id);
+  if (!material) throw new Error('No se encontró el material.');
+  if (material.categoria !== 'Filamento' || material.unidad !== 'g') throw new Error('El ajuste especializado solo admite filamentos expresados en gramos.');
+  const delta = Number(data.delta);
+  const reason = String(data.reason || '').trim();
+  if (!Number.isFinite(delta) || Math.abs(delta) < 1e-9) throw new Error('El ajuste debe ser distinto de cero.');
+  if (!reason) throw new Error('Indica el motivo del ajuste.');
+  const before = Number(material.stock || 0);
+  const after = before + delta;
+  if (after < -1e-9) throw new Error('El ajuste no puede dejar el stock por debajo de cero.');
+  const adjustment = {
+    id: makeId('ajuste-filamento'),
+    materialId: material.id,
+    materialNombre: material.nombre,
+    materialColor: material.colorHex || '',
+    delta,
+    stockAntes: before,
+    stockDespues: Math.max(0, after),
+    motivo: reason,
+    fecha: Number(data.date) || Date.now(),
+    tipo: delta > 0 ? 'entrada-ajuste' : 'salida-ajuste',
+  };
+  material.stock = Math.max(0, after);
+  inventoryState.stockAdjustments.push(adjustment);
+  return adjustment;
 }
 
 export function setMaterialStock(id, stock) {
