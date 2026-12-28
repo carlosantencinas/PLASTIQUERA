@@ -1,6 +1,6 @@
 const COLLECTIONS = [
   'jobs', 'products', 'clients', 'sales', 'consignments',
-  'expenses', 'materials', 'purchases', 'jobMovements',
+  'expenses', 'materials', 'purchases', 'jobMovements', 'stockAdjustments',
 ];
 
 const aliases = {
@@ -96,6 +96,13 @@ export function validateBackupData(data) {
   normalized.purchases.forEach(purchase => {
     requireFiniteIfPresent(purchase, 'cantidad', 'La cantidad de una compra', { min: 0 });
     requireFiniteIfPresent(purchase, 'precioTotal', 'El precio de una compra', { min: 0 });
+  });
+  normalized.stockAdjustments.forEach(adjustment => {
+    requireReference(adjustment.materialId, idSets.materials, 'Un ajuste de inventario');
+    requireFiniteIfPresent(adjustment, 'delta', 'La cantidad de un ajuste');
+    requireFiniteIfPresent(adjustment, 'stockAntes', 'El stock anterior de un ajuste', { min: 0 });
+    requireFiniteIfPresent(adjustment, 'stockDespues', 'El stock posterior de un ajuste', { min: 0 });
+    if (!String(adjustment.motivo || '').trim()) fail('un ajuste de inventario no tiene motivo.');
   });
   normalized.jobMovements.forEach(movement => {
     requireReference(movement.jobId, idSets.jobs, 'Un movimiento de material');
