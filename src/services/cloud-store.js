@@ -6,7 +6,7 @@ import { getProductVariants } from '../calculations/product-variants.js';
 
 const sharedRef = db ? doc(db, 'plastiqueria', 'principal') : null;
 const publicCatalogRef = db ? collection(db, 'catalogo_publico') : null;
-const watchedFields = ['jobs','materials','purchases','sales','productos','clientes','consignaciones','expenses','jobMovements','settings'];
+const watchedFields = ['jobs','materials','purchases','sales','productos','clientes','consignaciones','expenses','jobMovements','stockAdjustments','settings'];
 let initialReadCompleted = false;
 let baseRevision = 0;
 let localDirty = false;
@@ -28,6 +28,7 @@ function normalized(data = {}) {
     consignaciones: Array.isArray(data.consignaciones) ? data.consignaciones : (Array.isArray(data.consignments) ? data.consignments : []),
     expenses: Array.isArray(data.expenses) ? data.expenses : [],
     jobMovements: Array.isArray(data.jobMovements) ? data.jobMovements : [],
+    stockAdjustments: Array.isArray(data.stockAdjustments) ? data.stockAdjustments : [],
     settings: data.settings && typeof data.settings === 'object' ? data.settings : {},
   };
 }
@@ -38,7 +39,7 @@ function publicData(data) {
     jobs: value.jobs, materials: value.materials, purchases: value.purchases,
     sales: value.sales, products: value.productos, clients: value.clientes,
     consignments: value.consignaciones, expenses: value.expenses,
-    jobMovements: value.jobMovements, settings: value.settings,
+    jobMovements: value.jobMovements, stockAdjustments: value.stockAdjustments, settings: value.settings,
   };
 }
 
@@ -85,7 +86,7 @@ export async function writeSharedState() {
     jobs: appState.jobs, materials: inventoryState.materials, purchases: inventoryState.purchases,
     sales: appState.sales, productos: appState.products, clientes: appState.clients,
     consignaciones: appState.consignments, expenses: appState.expenses, jobMovements: inventoryState.jobMovements,
-    settings: appState.settings,
+    stockAdjustments: inventoryState.stockAdjustments, settings: appState.settings,
   };
   writeInProgress = true;
   try {
