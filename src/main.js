@@ -422,7 +422,7 @@ function logicalColumnIndex(row, targetCell) {
 
 function sortTableByHeader(header) {
   if (!(header instanceof HTMLTableCellElement) || header.tagName !== 'TH') return;
-  const headerLabel = String(header.dataset.sortLabel || header.innerText || '').replace(/\\s+/g, ' ').trim();
+  const headerLabel = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
   if (header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
   // Las columnas de acciones o sin título no contienen datos comparables.
   if (!headerLabel || /^(?:acciones?|opciones?)$/i.test(headerLabel)) return;
@@ -515,7 +515,7 @@ function enhanceTableColumnFilters(root = document) {
     if (!table.tHead?.rows.length) return;
     // Prepara todas las cabeceras de datos, también en tablas con filtros propios.
     [...table.tHead.rows[0].cells].forEach(header => {
-      const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\\s+/g, ' ').trim();
+      const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
       const hasControls = Boolean(header.querySelector('button,input,select,a,textarea,[role="button"]'));
       const nonDataColumn = !label || /^(?:acciones?|opciones?)$/i.test(label);
       if (nonDataColumn || hasControls || header.colSpan > 1 || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) {
