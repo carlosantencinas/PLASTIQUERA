@@ -309,34 +309,65 @@ export function renderInventoryView(container) {
     if (editColor) {
       const purchase = inventoryState.purchases.find(item => item.id === editColor.dataset.editPurchaseColor);
       if (!purchase) return;
-      const candidates = inventoryState.materials.filter(item =>
-        item.categoria === 'Filamento' &&
-        String(item.nombre || '').trim().toLowerCase() === String(purchase.nombre || '').trim().toLowerCase()
-      );
-      let selectedMaterial = null;
-      if (candidates.length === 1) selectedMaterial = candidates[0];
-      else if (candidates.length > 1) {
-        const options = candidates.map((item,index) =>
-          (index+1)+'. '+item.nombre+' · '+(item.colorHex||'sin color')+' · '+item.stock+' g'
-        ).join('\\n');
-        const choice = window.prompt('¿A qué registro de inventario corresponde esta compra?\\n'+options+'\\nEscribe el número. Si no corresponde a ninguno, deja vacío.', '1');
-        if (choice === null) return;
-        const index = Number(choice)-1;
-        if (choice.trim() && (!Number.isInteger(index) || !candidates[index])) { window.alert('Selección no válida.'); return; }
-        if (choice.trim()) selectedMaterial = candidates[index];
-      }
-      const suggested = selectedMaterial?.colorHex || purchase.colorHex || '';
-      const value = window.prompt(
-        'Color de la compra en hexadecimal (ej. #fafafa).\\nDebe coincidir con el color del material elegido.',
-        suggested
-      );
-      if (value === null) return;
-      try {
-        updatePurchaseColor(purchase.id, value, selectedMaterial?.id || '');
-        saveAppState();
-        refresh();
-        window.alert('Compra actualizada y vinculada al material. No se modificó el stock físico ni el consumo de trabajos.');
-      } catch (error) { window.alert(error.message); }
+      const sameName = value => String(value || '').trim().toLowerCase() === String(purchase.nombre || '').trim().toLowerCase();
+      const candidates = inventoryState.materials.filter(item => item.categoria === 'Filamento' && sameName(item.nombre));
+      const colorSources = [
+        ...inventoryState.purchases.filter(item => item.categoria === 'Filamento' && sameName(item.nombre) && /^#[0-9a-f]{6}$/i.test(String(item.colorHex || ''))).map(item => ({hex:item.colorHex, label:item.nombre + (item.proveedor ? ' · ' + item.proveedor : '')})),
+        ...candidates.filter(item => /^#[0-9a-f]{6}$/i.test(String(item.colorHex || ''))).map(item => ({hex:item.colorHex, label:item.nombre}))
+      ];
+      const palette = [...new Map(colorSources.map(item => [String(item.hex).toLowerCase(), {...item,hex:String(item.hex).toLowerCase()}])).values()];
+      const modal = document.createElement('div');
+      modal.className = 'inventory-color-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:18px;';
+      const materialOptions = candidates.map((item,index) => '<option value="'+escapeText(item.id)+'">'+escapeText(item.nombre)+' · '+escapeText(item.colorHex || 'sin color')+' · '+escapeText(item.stock)+' g</option>').join('');
+      const swatches = palette.map(item => '<button type="button" data-palette-color="'+item.hex+'" aria-pressed="false" title="'+escapeText(item.label)+' · '+item.hex+'" style="display:flex;align-items:center;gap:9px;padding:9px 12px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#172033;cursor:pointer;text-align:left;"><span style="width:28px;height:28px;flex:none;border-radius:8px;border:1px solid rgba(0,0,0,.18);background:'+item.hex+'"></span><span><strong>'+escapeText(item.label)+'</strong><small style="display:block;color:#64748b;">'+item.hex+'</small></span></button>').join('');
+      modal.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="purchaseColorTitle" style="width:min(520px,100%);max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);color:#172033;">'
+        + '<h3 id="purchaseColorTitle" style="margin:0 0 6px;font-size:19px;">Asignar color a la compra</h3>'
+        + '<p style="margin:0 0 16px;color:#64748b;">'+escapeText(purchase.nombre)+' · '+escapeText(purchase.cantidad)+' '+escapeText(purchase.unidad || 'g')+'</p>'
+        + (candidates.length ? '<label style="display:block;margin:0 0 16px;font-weight:600;">Vincular con material del inventario<select data-material-choice style="display:block;width:100%;margin-top:7px;padding:10px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;">'+materialOptions+'</select></label>' : '<p style="color:#a16207;">No existe un material con este nombre exacto. Se asignará el color a la compra sin vincularla.</p>')
+        + '<p style="font-weight:600;margin:0 0 9px;">Colores que ya registraste en compras</p>'
+        + (swatches ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;" data-palette>'+swatches+'</div>' : '<p style="color:#64748b;">Todavía no hay colores guardados para este material.</p>')
+        + '<label style="display:flex;align-items:center;gap:10px;margin-top:16px;padding:10px;border:1px dashed #cbd5e1;border-radius:10px;"><input type="checkbox" data-custom-color> Elegir otro color manualmente <input type="color" data-custom-color-input value="#c5c9d1" disabled style="margin-left:auto;width:42px;height:34px;border:0;background:transparent;"></label>'
+        + '<div style="display:flex;justify-content:flex-end;gap:9px;margin-top:20px;"><button type="button" data-cancel-color style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;">Cancelar</button><button type="button" data-save-color disabled style="padding:10px 16px;border:0;border-radius:9px;background:#172033;color:#fff;opacity:.45;">Guardar asignación</button></div>'
+        + '</div>';
+      container.appendChild(modal);
+      let selectedColor = '';
+      const saveButton = modal.querySelector('[data-save-color]');
+      const enableSave = () => { saveButton.disabled = !selectedColor; saveButton.style.opacity = selectedColor ? '1' : '.45'; };
+      modal.querySelector('[data-palette]')?.addEventListener('click', e => {
+        const button = e.target.closest('[data-palette-color]');
+        if (!button) return;
+        selectedColor = button.dataset.paletteColor;
+        modal.querySelectorAll('[data-palette-color]').forEach(node => {
+          const active = node === button;
+          node.setAttribute('aria-pressed', String(active));
+          node.style.border = active ? '2px solid #2563eb' : '1px solid #d1d5db';
+          node.style.background = active ? '#eff6ff' : '#fff';
+        });
+        modal.querySelector('[data-custom-color]').checked = false;
+        modal.querySelector('[data-custom-color-input]').disabled = true;
+        enableSave();
+      });
+      modal.querySelector('[data-custom-color]').addEventListener('change', e => {
+        const input = modal.querySelector('[data-custom-color-input]');
+        input.disabled = !e.target.checked;
+        if (e.target.checked) { selectedColor = input.value; modal.querySelectorAll('[data-palette-color]').forEach(node => node.setAttribute('aria-pressed','false')); }
+        enableSave();
+      });
+      modal.querySelector('[data-custom-color-input]').addEventListener('input', e => { selectedColor = e.target.value; enableSave(); });
+      const closeModal = () => modal.remove();
+      modal.querySelector('[data-cancel-color]').addEventListener('click', closeModal);
+      modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+      modal.querySelector('[data-save-color]').addEventListener('click', () => {
+        const materialId = modal.querySelector('[data-material-choice]')?.value || '';
+        try {
+          updatePurchaseColor(purchase.id, selectedColor, materialId);
+          saveAppState();
+          closeModal();
+          refresh();
+          window.alert('Color asignado y compra vinculada. No se modificó el stock físico ni el consumo histórico.');
+        } catch (error) { window.alert(error.message); }
+      });
       return;
     }
     const remove = event.target.closest('[data-remove-purchase]');
