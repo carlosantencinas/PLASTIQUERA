@@ -11,7 +11,7 @@ const sameFilament = (a,b) => String(a.nombre||'').trim().toLowerCase()===String
 
 function getRows(){
   return inventoryState.materials.filter(item=>item.categoria==='Filamento'&&item.unidad==='g').map(item=>{
-    const purchases=inventoryState.purchases.filter(p=>p.categoria==='Filamento'&&sameFilament(item,p));
+    const purchases=inventoryState.purchases.filter(p=>p.categoria==='Filamento'&&(p.materialId ? p.materialId===item.id : sameFilament(item,p)));
     const purchased=purchases.reduce((sum,p)=>{try{return sum+normalizePurchaseQuantity(p.cantidad,p.unidad);}catch{return sum;}},0);
     const movements=inventoryState.jobMovements.filter(m=>m.materialId===item.id);
     const used=movements.reduce((sum,m)=>sum+Number(m.grams||0),0);
