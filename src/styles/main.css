@@ -2104,3 +2104,19 @@ body { background: #f5f5f2; }
 .filament-management-table button { padding:6px 9px; border:1px solid #dfe4eb; border-radius:7px; background:#fff; color:#344054; font-size:10px; font-weight:700; cursor:pointer; }
 @media(max-width:900px) { .filament-management-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:560px) { .filament-management-stats { gap:8px; } .filament-management-stats article { padding:12px; } .filament-management-stats article strong { font-size:19px; } .filament-management-intro h2 { font-size:21px; } }
+
+/* Gestión de filamentos: navegación, filtros y regularización */
+.filament-management-tabs{display:flex;flex-wrap:wrap;gap:7px;padding:5px;border:1px solid #e8ebf0;border-radius:10px;background:#f7f8fa}
+.filament-management-tabs button{padding:9px 12px;border:0;border-radius:7px;background:transparent;color:#667085;font-size:11px;font-weight:750;cursor:pointer}
+.filament-management-tabs button.is-active{background:#fff;color:#172238;box-shadow:0 1px 4px #17223818}
+.filament-management-filters{display:flex;gap:9px;margin-bottom:13px}
+.filament-management-filters input,.filament-management-filters select,.filament-adjustment-form input,.filament-adjustment-form select{min-width:0;padding:9px 11px;border:1px solid #dfe4eb;border-radius:8px;background:#fff;color:#344054;font:12px inherit}
+.filament-management-filters input{flex:1}
+.filament-adjustment-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;margin-bottom:16px;border:1px solid #e8ebf0;border-radius:10px;background:#fafbfc}
+.filament-adjustment-form label{display:grid;gap:5px;color:#526078;font-size:11px;font-weight:700}
+.filament-adjustment-form input,.filament-adjustment-form select{width:100%;font-size:12px}
+.filament-adjustment-form .filament-adjustment-reason{grid-column:1/-1}
+.filament-adjustment-form button{justify-self:start}
+.filament-difference{color:#b7791f!important;font-weight:750}
+.filament-no-data{color:#929bad;font-size:10px}
+@media(max-width:650px){.filament-management-filters{flex-direction:column}.filament-adjustment-form{grid-template-columns:1fr}.filament-adjustment-form .filament-adjustment-reason{grid-column:auto}}
