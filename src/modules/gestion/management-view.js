@@ -180,18 +180,24 @@ function dashboard() {
       const historicalPurchased=matchingPurchases.reduce((sum,purchase)=>{
         try{return sum+normalizePurchaseQuantity(purchase.cantidad,purchase.unidad);}catch{return sum;}
       },0);
-      const purchased=Number.isFinite(Number(item.totalCompradoGramos))&&item.totalCompradoGramos!==undefined
-        ?Number(item.totalCompradoGramos)
-        :historicalPurchased;
       const stock=Math.max(0,Number(item.stock||0));
-      const percentage=purchased>0?Math.max(0,Math.min(100,stock/purchased*100)):(stock>0?100:0);
+      const recordedPurchased=Number(item.totalCompradoGramos);
+      const purchasedFromMaterial=Number.isFinite(recordedPurchased)?recordedPurchased:0;
+      const consumed=inventoryState.jobMovements
+        .filter(movement=>movement.materialId===item.id)
+        .reduce((sum,movement)=>sum+Math.max(0,Number(movement.grams||0)),0);
+      // Para materiales antiguos sin totalCompradoGramos, reconstruye el total
+      // como stock actual + consumo acumulado registrado por trabajo.
+      const purchased=Math.max(purchasedFromMaterial,historicalPurchased,stock+consumed);
+      const percentage=purchased>0?Math.max(0,Math.min(100,stock/purchased*100)):0;
       const fillStop=10+(percentage*0.9);
+      const adaptiveTextColor=(luminance>0.179||percentage<55)?'#171717':'#ffffff';
       const typeMatch=String(item.nombre).toUpperCase().match(/\\b(PETG|PLA|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET|PLA\\+|PETG\\+)\\b/);
       return {
         name:item.nombre,
         type:typeMatch?.[0]||String(item.nombre).trim().toUpperCase(),
-        color,textColor,
-        stock,purchased,percentage,fillStop,
+        color,textColor:adaptiveTextColor,
+        stock,purchased,consumed,percentage,fillStop,
       };
     });
   return `<div class="management-stats dashboard-production-stats">
@@ -204,10 +210,11 @@ function dashboard() {
   <div class="management-card dashboard-filament-card">
     <div class="dashboard-section-heading"><div><p class="eyebrow">MATERIALES</p><h3>Filamento restante por color</h3></div><span>${filamentRows.length} materiales</span></div>
     ${filamentRows.length?`<div class="dashboard-filament-list">${filamentRows.map(item=>`
-      <div class="dashboard-filament-tile" style="--tile-color:${item.color};--tile-text:${item.textColor};--tile-fill:${item.fillStop}%">
+      <div class="dashboard-filament-tile" title="Stock restante: ${item.stock.toLocaleString('es-BO',{maximumFractionDigits:1})} g de ${item.purchased.toLocaleString('es-BO',{maximumFractionDigits:1})} g comprados (${item.percentage.toFixed(1)}%)" style="--tile-color:${item.color};--tile-text:${item.textColor};--tile-fill:${item.fillStop}%">
         <span class="dashboard-filament-type">${esc(item.type)}</span>
         <strong class="dashboard-filament-stock">${item.stock.toLocaleString('es-BO',{maximumFractionDigits:1})}<small>g</small></strong>
         <span class="dashboard-filament-material-name">${esc(item.name)}</span>
+        <span class="dashboard-filament-percentage">${Math.round(item.percentage)}% restante</span>
       </div>`).join('')}</div>`:'<p class="management-empty">No hay filamentos registrados en inventario. Registra compras de filamento para visualizar existencias por color.</p>'}
   </div>
   <div class="management-card"><h3>Resumen de operación</h3><div class="management-summary-grid">
