@@ -342,3 +342,74 @@ if('serviceWorker' in navigator && import.meta.env.PROD) {
     });
   });
 }
+
+
+// Ordenamiento común para todas las tablas de la aplicación.
+// Se aplica por delegación para cubrir también tablas que se renderizan dinámicamente.
+const tableSortOriginalRows = new WeakMap();
+const tableSortState = new WeakMap();
+
+function sortableCellValue(cell) {
+  const explicit = cell?.dataset?.sort;
+  const raw = String(explicit ?? cell?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+  if (!raw || raw === '—' || raw === '-') return { type: 'empty', value: '' };
+  if (/^\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}$/.test(raw)) {
+    const parts = raw.split(/[/-]/).map(Number);
+    const year = parts[2] < 100 ? 2000 + parts[2] : parts[2];
+    const date = new Date(year, parts[1] - 1, parts[0]).getTime();
+    if (Number.isFinite(date)) return { type: 'number', value: date };
+  }
+  const normalized = raw.replace(/(?:Bs\\.?|BOB|USD|US\\$|g|kg|mm|cm|%)/gi, '').replace(/[^\\d,.-]/g, '');
+  if (/^-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+)?(?:,\\d+)?$/.test(normalized) && /\\d/.test(normalized)) {
+    const number = Number(normalized.replace(/\\./g, '').replace(',', '.'));
+    if (Number.isFinite(number)) return { type: 'number', value: number };
+  }
+  return { type: 'text', value: raw.toLocaleLowerCase('es') };
+}
+
+document.addEventListener('click', event => {
+  const header = event.target.closest('table thead th');
+  if (!header || event.target.closest('button,input,select,a,textarea')) return;
+  const table = header.closest('table');
+  const headerRow = header.parentElement;
+  if (!table || !table.tBodies.length || headerRow !== table.tHead?.rows[0]) return;
+  const columnIndex = [...headerRow.cells].indexOf(header);
+  if (columnIndex < 0) return;
+
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  if (rows.length < 2) return;
+  if (!tableSortOriginalRows.has(table)) tableSortOriginalRows.set(table, new Map(rows.map((row, index) => [row, index])));
+  const original = tableSortOriginalRows.get(table);
+  const previous = tableSortState.get(table);
+  const direction = previous?.column === columnIndex ? (previous.direction === 'asc' ? 'desc' : previous.direction === 'desc' ? 'original' : 'asc') : 'asc';
+
+  if (direction === 'original') {
+    rows.sort((a, b) => (original.get(a) ?? 0) - (original.get(b) ?? 0));
+    tableSortState.delete(table);
+  } else {
+    const values = rows.map(row => ({ row, cell: sortableCellValue(row.cells[columnIndex]) }));
+    const factor = direction === 'asc' ? 1 : -1;
+    values.sort((a, b) => {
+      if (a.cell.type === 'empty' || b.cell.type === 'empty') {
+        if (a.cell.type === b.cell.type) return (original.get(a.row) ?? 0) - (original.get(b.row) ?? 0);
+        return a.cell.type === 'empty' ? 1 : -1;
+      }
+      let comparison;
+      if (a.cell.type === 'number' && b.cell.type === 'number') comparison = a.cell.value - b.cell.value;
+      else comparison = String(a.cell.value).localeCompare(String(b.cell.value), 'es', { numeric: true, sensitivity: 'base' });
+      return comparison * factor || (original.get(a.row) ?? 0) - (original.get(b.row) ?? 0);
+    });
+    tableSortState.set(table, { column: columnIndex, direction });
+  }
+  rows.forEach(row => body.appendChild(row));
+
+  table.querySelectorAll('thead th').forEach(th => {
+    th.removeAttribute('aria-sort');
+    th.classList.remove('is-sort-ascending', 'is-sort-descending');
+  });
+  if (direction !== 'original') {
+    header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+    header.classList.add(direction === 'asc' ? 'is-sort-ascending' : 'is-sort-descending');
+  }
+});
