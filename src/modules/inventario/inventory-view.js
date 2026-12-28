@@ -81,7 +81,7 @@ function renderMaterials() {
   }
 
   return `<div class="inventory-table-wrap"><table class="inventory-table">
-    <thead><tr><th>Material</th><th>Color</th><th>Categoría</th><th>Stock</th><th>Costo promedio</th><th>Valor en stock</th><th>Código</th><th></th></tr></thead>
+    <thead><tr><th>Material</th><th>Color</th><th>Categoría</th><th>Stock</th><th>Costo promedio</th><th>Valor en stock</th><th></th></tr></thead>
     <tbody>${materials.map(item => {
       const lowLimit = item.unidad === 'g' || item.unidad === 'ml' ? 200 : 2;
       const low = item.stock < lowLimit;
@@ -93,9 +93,7 @@ function renderMaterials() {
         <td><span class="${low ? 'inventory-low' : ''}">${formatStock(item)}</span></td>
         <td>${money(formatUnitCost(item))}${unit}</td>
         <td>${money(stockValue(item))}</td>
-        <td><code class="inventory-barcode-value">${escapeText(barcodeValue(item))}</code></td>
         <td><div class="inventory-actions">
-          <button type="button" data-print-label="${item.id}">Etiqueta</button>
           <button type="button" data-adjust="${item.id}">Ajustar</button>
           <button type="button" class="danger" data-remove-material="${item.id}">Eliminar</button>
         </div></td>
@@ -109,23 +107,31 @@ function renderPurchases() {
   if (!purchases.length) {
     return '<div class="inventory-empty"><strong>Sin compras registradas</strong><span>El historial aparecerá aquí después de guardar la primera compra.</span></div>';
   }
-  return `<div class="inventory-table-wrap"><table class="inventory-table">
-    <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Color</th><th>Comprado por</th><th>Proveedor</th><th>Cantidad</th><th>Total</th><th></th></tr></thead>
-    <tbody>${purchases.map(item => `<tr>
-      <td>${new Date(item.fecha).toLocaleDateString('es-BO')}</td>
-      <td>${escapeText(item.categoria)}</td>
-      <td><strong>${escapeText(item.nombre)}</strong></td>
-      <td>${item.colorHex ? `<span title="${escapeText(item.colorHex)}" style="display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid #999;background:${escapeText(item.colorHex)};vertical-align:middle"></span> ${escapeText(item.colorHex)}` : '—'}</td>
-      <td>${escapeText(item.compradoPor || '—')}</td>
-      <td>${escapeText(item.proveedor || '—')}</td>
-      <td>${item.cantidad} ${UNIT_INFO[item.unidad]?.label || ''}</td>
-      <td>${money(item.precioTotal)}</td>
-      <td class="inventory-purchase-actions">
-        ${item.categoria==='Filamento'? `<button type="button" class="inventory-action-small" data-edit-purchase-color="${escapeText(item.id)}">${item.colorHex?'Editar color':'Asignar color'}</button>` : ''}
-        <button type="button" class="inventory-icon-danger" data-remove-purchase="${escapeText(item.id)}" aria-label="Eliminar compra">×</button>
-      </td>
-    </tr>`).join('')}</tbody>
-  </table></div>`;
+  const filters = ['Fecha','Categoría','Descripción','Color','Comprado por','Proveedor','Cantidad','Total'];
+  const values = item => [
+    new Date(item.fecha).toLocaleDateString('es-BO'),
+    item.categoria || '',
+    item.nombre || '',
+    item.colorHex || 'Sin color',
+    item.compradoPor || '',
+    item.proveedor || '',
+    String(item.cantidad ?? '')+' '+(UNIT_INFO[item.unidad]?.label || ''),
+    String(item.precioTotal ?? '')
+  ];
+  return `<div class="inventory-table-wrap"><table class="inventory-table inventory-purchases-table">
+    <thead><tr>${filters.map(label=>`<th>${label}</th>`).join('')}<th>Acciones</th></tr>
+    <tr class="inventory-filter-row">${filters.map((label,index)=>`<th><input type="search" data-purchase-filter="${index}" aria-label="Filtrar por ${label}" placeholder="Filtrar…" autocomplete="off"></th>`).join('')}<th><button type="button" class="inventory-filter-clear" data-clear-purchase-filters>Limpiar</button></th></tr></thead>
+    <tbody>${purchases.map(item => {
+      const cells=values(item);
+      return `<tr data-purchase-row data-filter-values="${escapeText(JSON.stringify(cells))}">
+        <td>${cells[0]}</td><td>${escapeText(cells[1])}</td><td><strong>${escapeText(cells[2])}</strong></td>
+        <td>${item.colorHex ? `<span title="${escapeText(item.colorHex)}" style="display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid #999;background:${escapeText(item.colorHex)};vertical-align:middle"></span> ${escapeText(item.colorHex)}` : '—'}</td>
+        <td>${escapeText(cells[4] || '—')}</td><td>${escapeText(cells[5] || '—')}</td>
+        <td>${escapeText(cells[6])}</td><td>${money(item.precioTotal)}</td>
+        <td class="inventory-purchase-actions">${item.categoria==='Filamento'? `<button type="button" class="inventory-action-small" data-edit-purchase-color="${escapeText(item.id)}">${item.colorHex?'Editar color':'Asignar color'}</button>` : ''}<button type="button" class="inventory-icon-danger" data-remove-purchase="${escapeText(item.id)}" aria-label="Eliminar compra">×</button></td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table><p class="inventory-filter-empty" hidden>No hay compras que coincidan con los filtros.</p></div>`;
 }
 
 function renderJobMovements() {
@@ -189,7 +195,7 @@ export function renderInventoryView(container) {
         </form>
 
         <section class="inventory-card">
-          <div class="inventory-card-heading"><div><p class="eyebrow">EXISTENCIAS</p><h3>Inventario de materiales</h3></div><div class="inventory-heading-actions"><button type="button" class="inventory-label-all" data-print-all>Imprimir etiquetas</button><span id="inventoryMaterialCount">0</span></div></div>
+          <div class="inventory-card-heading"><div><p class="eyebrow">EXISTENCIAS</p><h3>Inventario de materiales</h3></div><div class="inventory-heading-actions"><span id="inventoryMaterialCount">0</span></div></div>
           <div id="inventoryMaterials"></div>
           <p class="inventory-help">El costo promedio se expresa por gramo, mililitro o unidad base. Para filamento se muestra también el equivalente por kilogramo. Cada material tiene un código Code 128 estable para imprimir y pegar su etiqueta.</p>
         </section>
@@ -302,9 +308,29 @@ export function renderInventoryView(container) {
     }
   });
 
-  container.querySelector('[data-print-all]').addEventListener('click', () => printBarcodeLabels(inventoryState.materials));
+  
 
+  const applyPurchaseFilters = () => {
+    const filters = [...purchasesRoot.querySelectorAll('[data-purchase-filter]')].map(input => input.value.trim().toLocaleLowerCase('es'));
+    let visible = 0;
+    purchasesRoot.querySelectorAll('[data-purchase-row]').forEach(row => {
+      const values = JSON.parse(row.dataset.filterValues || '[]');
+      const match = filters.every((filter,index) => !filter || String(values[index] || '').toLocaleLowerCase('es').includes(filter));
+      row.hidden = !match;
+      if (match) visible++;
+    });
+    const empty = purchasesRoot.querySelector('.inventory-filter-empty');
+    if (empty) empty.hidden = visible > 0;
+  };
+  purchasesRoot.addEventListener('input', event => {
+    if (event.target.matches('[data-purchase-filter]')) applyPurchaseFilters();
+  });
   purchasesRoot.addEventListener('click', event => {
+    if (event.target.closest('[data-clear-purchase-filters]')) {
+      purchasesRoot.querySelectorAll('[data-purchase-filter]').forEach(input => { input.value = ''; });
+      applyPurchaseFilters();
+      return;
+    }
     const editColor = event.target.closest('[data-edit-purchase-color]');
     if (editColor) {
       const purchase = inventoryState.purchases.find(item => item.id === editColor.dataset.editPurchaseColor);
