@@ -36,8 +36,10 @@ app.innerHTML = `
         <a class="nav-link" href="#productos"><span>◇</span> Productos</a>
         <a class="nav-link" href="#catalogo-gestion"><span>▣</span> Gestionar catálogo</a>
         <a class="nav-link" href="#inventario"><span>▥</span> Inventario</a>
-        <a class="nav-link" href="#filamentos"><span>◉</span> Gestión de filamentos</a>
-        <a class="nav-link" href="#duplicados"><span>◎</span> Revisión de duplicados</a>
+        <div class="nav-group">
+          <a class="nav-link" href="#filamentos"><span>◉</span> Filamentos</a>
+          <a class="nav-link nav-sub-link" href="#duplicados"><span>↳</span> Revisión de duplicados</a>
+        </div>
         <a class="nav-link" href="#compras"><span>＋</span> Compras</a>
         <a class="nav-link" href="#ventas"><span>↗</span> Ventas</a>
         <a class="nav-link" href="#clientes"><span>♙</span> Clientes</a>
@@ -129,7 +131,8 @@ function navigate(hash) {
     }
   }
   document.querySelector('.topbar h1').textContent=route[2];
-  document.querySelectorAll('.nav-link').forEach(link=>link.classList.toggle('active',link.getAttribute('href')==='#'+key));
+  document.querySelectorAll('.nav-link').forEach(link=>{ const href=link.getAttribute('href'); const active=href==='#'+key || (href==='#filamentos'&&key==='duplicados'); link.classList.toggle('active',active); });
+  document.querySelector('.nav-group')?.classList.toggle('is-expanded',key==='filamentos'||key==='duplicados');
 }
 function showModuleError(root,moduleName,error) {
   console.error(`Error al inicializar el módulo ${moduleName}:`,error);
