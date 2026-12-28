@@ -128,6 +128,7 @@ export function updatePurchaseColor(id, colorHex, materialId = '') {
     if (!material || material.categoria !== 'Filamento' || String(material.nombre||'').trim().toLowerCase() !== String(purchase.nombre||'').trim().toLowerCase()) throw new Error('El material seleccionado no corresponde a esta compra.');
     purchase.materialId = material.id;
     if (color && /^#[0-9a-f]{6}$/i.test(String(material.colorHex||'')) && String(material.colorHex).toLowerCase() !== color) throw new Error('El color de la compra no coincide con el color del material seleccionado.');
+    if (color && !/^#[0-9a-f]{6}$/i.test(String(material.colorHex||''))) material.colorHex = color;
   } else {
     delete purchase.materialId;
   }
