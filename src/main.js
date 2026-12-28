@@ -362,12 +362,12 @@ const tableSortOriginalRows = new WeakMap();
 const tableSortState = new WeakMap();
 
 function sortableCellValue(cell) {
-  const raw = String(cell?.dataset?.sort ?? cell?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+  const raw = String(cell?.dataset?.sort ?? cell?.innerText ?? '').replace(/\s+/g, ' ').trim();
   if (!raw || /^(?:—|-|n\/?a)$/i.test(raw)) return { type: 'empty', value: '' };
 
   // Fechas ISO y fechas habituales DD/MM/YYYY o DD-MM-YYYY.
-  const isoDate = raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[T ].*)?$/);
-  const localDate = raw.match(/^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})$/);
+  const isoDate = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/);
+  const localDate = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
   if (isoDate || localDate) {
     const parts = isoDate
       ? [Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3])]
@@ -378,20 +378,20 @@ function sortableCellValue(cell) {
 
   // Admite formatos locales 1.234,56 y 1234,56, además de 1234.56.
   const numeric = raw
-    .replace(/(?:Bs\\.?|BOB|USD|US\\$|\\$|€|g|kg|mm|cm|m|%)/gi, '')
-    .replace(/\\s/g, '')
-    .replace(/[^\\d,.-]/g, '');
-  if (/^-?\\d[\\d.,]*$/.test(numeric)) {
+    .replace(/(?:Bs\.?|BOB|USD|US\$|\$|€|g|kg|mm|cm|m|%)/gi, '')
+    .replace(/\s/g, '')
+    .replace(/[^\d,.-]/g, '');
+  if (/^-?\d[\d.,]*$/.test(numeric)) {
     let normalized = numeric;
     if (numeric.includes(',') && numeric.includes('.')) {
       normalized = numeric.lastIndexOf(',') > numeric.lastIndexOf('.')
-        ? numeric.replace(/\\./g, '').replace(',', '.')
+        ? numeric.replace(/\./g, '').replace(',', '.')
         : numeric.replace(/,/g, '');
     } else if (numeric.includes(',')) {
       normalized = numeric.replace(',', '.');
-    } else if ((numeric.match(/\\./g) || []).length > 1) {
-      normalized = numeric.replace(/\\./g, '');
-    } else if (/^-?\\d{1,3}\\.\\d{3}$/.test(numeric)) {
+    } else if ((numeric.match(/\./g) || []).length > 1) {
+      normalized = numeric.replace(/\./g, '');
+    } else if (/^-?\d{1,3}\.\d{3}$/.test(numeric)) {
       normalized = numeric.replace('.', '');
     }
     const number = Number(normalized);
