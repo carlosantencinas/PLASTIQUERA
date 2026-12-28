@@ -87,6 +87,7 @@ export function recordPurchase(data) {
       inventoryState.materials.push(material);
     }
 
+    purchase.materialId = material.id;
     const quantityBase = normalizePurchaseQuantity(quantity, unit);
     const updated = weightedAverageEntry(material, quantityBase, totalPrice);
     Object.assign(material, updated);
@@ -114,7 +115,7 @@ export function recordPurchase(data) {
 }
 
 /** El historial se elimina sin revertir la entrada de stock, por compatibilidad con 3DBoys. */
-export function updatePurchaseColor(id, colorHex) {
+export function updatePurchaseColor(id, colorHex, materialId = '') {
   const purchase = inventoryState.purchases.find(item => item.id === id);
   if (!purchase) throw new Error('No se encontró la compra.');
   if (purchase.categoria !== 'Filamento') throw new Error('Solo se puede asignar color a compras de filamento.');
@@ -122,6 +123,14 @@ export function updatePurchaseColor(id, colorHex) {
   if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Introduce un color hexadecimal válido, por ejemplo #fafafa.');
   if (color) purchase.colorHex = color;
   else delete purchase.colorHex;
+  if (materialId) {
+    const material = getMaterialById(materialId);
+    if (!material || material.categoria !== 'Filamento' || String(material.nombre||'').trim().toLowerCase() !== String(purchase.nombre||'').trim().toLowerCase()) throw new Error('El material seleccionado no corresponde a esta compra.');
+    purchase.materialId = material.id;
+    if (color && /^#[0-9a-f]{6}$/i.test(String(material.colorHex||'')) && String(material.colorHex).toLowerCase() !== color) throw new Error('El color de la compra no coincide con el color del material seleccionado.');
+  } else {
+    delete purchase.materialId;
+  }
   return purchase;
 }
 
