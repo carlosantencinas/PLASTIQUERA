@@ -23,6 +23,11 @@ a { color: inherit; text-decoration: none; }
 .nav-caption, .eyebrow { color: #71819a; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
 .nav-caption { padding: 0 11px; margin: 0 0 12px; }
 .navigation { display: grid; gap: 5px; }
+.nav-group { display: grid; gap: 3px; }
+.nav-sub-link { margin-left: 17px; padding: 8px 10px 8px 12px; font-size: 12px; border-left: 1px solid rgba(148,163,184,.22); border-radius: 0 8px 8px 0; }
+.nav-sub-link span { width: 14px; font-size: 13px; }
+.nav-group.is-expanded .nav-sub-link { color: #aab6c8; }
+.nav-sub-link.active { color: #fff !important; background: var(--accent-soft); }
 .nav-link { display: flex; align-items: center; gap: 13px; padding: 11px 12px; border-radius: 9px; color: #aab6c8; font-size: 13px; transition: .2s ease; }
 .nav-link span { width: 18px; color: #7e8da4; text-align: center; font-size: 16px; }
 .nav-link:hover, .nav-link.active { color: #fff; background: var(--accent-soft); }
