@@ -2135,3 +2135,11 @@ body { background: #f5f5f2; }
 .inventory-table tr[hidden] { display:none; }
 @media(min-width:1200px) { .inventory-layout > .inventory-card:nth-child(2) { grid-column:2; } }
 @media(max-width:900px) { .inventory-layout > .inventory-card:nth-child(2) { grid-column:auto; } }
+
+/* Filtros por columna y ajuste directo en el resumen de filamentos */
+.filament-management-table .filament-column-filters th{padding:5px 4px;background:#f8fafc}
+.filament-management-table .filament-column-filters input{box-sizing:border-box;width:100%;min-width:72px;padding:7px 6px;border:1px solid #e1e6ee;border-radius:6px;background:#fff;color:#344054;font:11px inherit}
+.filament-management-table .filament-column-filters input:focus{outline:2px solid #c7d7fe;border-color:#8098f9}
+.filament-management-table button.management-button-small{white-space:nowrap;padding:7px 9px;border:1px solid #d8e0eb;border-radius:7px;background:#f8fafc;color:#344054;font-size:10px;font-weight:750;cursor:pointer}
+.filament-management-table tr[hidden]{display:none}
+#clearFilamentFilters{padding:8px 11px;border:1px solid #dfe4eb;border-radius:8px;background:#fff;color:#475467;font-size:11px;font-weight:700;cursor:pointer}
