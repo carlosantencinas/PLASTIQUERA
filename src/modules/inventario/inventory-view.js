@@ -319,7 +319,7 @@ export function renderInventoryView(container) {
       const modal = document.createElement('div');
       modal.className = 'inventory-color-modal';
       modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:18px;';
-      const materialOptions = candidates.map((item,index) => '<option value="'+escapeText(item.id)+'">'+escapeText(item.nombre)+' · '+escapeText(item.colorHex || 'sin color')+' · '+escapeText(item.stock)+' g</option>').join('');
+      const materialOptions = (candidates.length > 1 ? '<option value="">Selecciona el registro correcto…</option>' : '') + candidates.map(item => '<option value="'+escapeText(item.id)+'">'+escapeText(item.nombre)+' · '+escapeText(item.colorHex || 'sin color')+' · '+escapeText(item.stock)+' g</option>').join('');
       const swatches = palette.map(item => '<button type="button" data-palette-color="'+item.hex+'" aria-pressed="false" title="'+escapeText(item.label)+' · '+item.hex+'" style="display:flex;align-items:center;gap:9px;padding:9px 12px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#172033;cursor:pointer;text-align:left;"><span style="width:28px;height:28px;flex:none;border-radius:8px;border:1px solid rgba(0,0,0,.18);background:'+item.hex+'"></span><span><strong>'+escapeText(item.label)+'</strong><small style="display:block;color:#64748b;">'+item.hex+'</small></span></button>').join('');
       modal.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="purchaseColorTitle" style="width:min(520px,100%);max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);color:#172033;">'
         + '<h3 id="purchaseColorTitle" style="margin:0 0 6px;font-size:19px;">Asignar color a la compra</h3>'
@@ -333,7 +333,8 @@ export function renderInventoryView(container) {
       container.appendChild(modal);
       let selectedColor = '';
       const saveButton = modal.querySelector('[data-save-color]');
-      const enableSave = () => { saveButton.disabled = !selectedColor; saveButton.style.opacity = selectedColor ? '1' : '.45'; };
+      const enableSave = () => { const needsMaterial = candidates.length > 1; const materialChosen = !needsMaterial || Boolean(modal.querySelector('[data-material-choice]')?.value); const ready = Boolean(selectedColor) && materialChosen; saveButton.disabled = !ready; saveButton.style.opacity = ready ? '1' : '.45'; };
+      modal.querySelector('[data-material-choice]')?.addEventListener('change', enableSave);
       modal.querySelector('[data-palette]')?.addEventListener('click', e => {
         const button = e.target.closest('[data-palette-color]');
         if (!button) return;
