@@ -190,7 +190,7 @@ function dashboard() {
       // como stock actual + consumo acumulado registrado por trabajo.
       const purchased=Math.max(purchasedFromMaterial,historicalPurchased,stock+consumed);
       const percentage=purchased>0?Math.max(0,Math.min(100,stock/purchased*100)):0;
-      const fillStop=10+(percentage*0.9);
+      const fillStop=percentage;
       const adaptiveTextColor=(luminance>0.179||percentage<55)?'#171717':'#ffffff';
       const typeMatch=String(item.nombre).toUpperCase().match(/\\b(PETG|PLA|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET|PLA\\+|PETG\\+)\\b/);
       return {
