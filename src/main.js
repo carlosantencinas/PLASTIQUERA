@@ -426,8 +426,6 @@ function sortTableByHeader(header) {
   if (header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
   // Las columnas de acciones o sin título no contienen datos comparables.
   if (!headerLabel || /^(?:acción|acciones|opción|opciones)$/i.test(headerLabel)) return;
-  if (header.querySelector('button,input,select,a,textarea,[role="button"]')) return;
-
   const table = header.closest('table');
   const headerRow = header.parentElement;
   if (!table?.tBodies.length || headerRow !== table.tHead?.rows[0] || header.colSpan > 1) return;
@@ -493,15 +491,18 @@ function sortTableByHeader(header) {
 }
 
 document.addEventListener('click', event => {
-  const header = event.target instanceof Element ? event.target.closest('table thead tr:first-child th') : null;
-  if (header) sortTableByHeader(header);
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  const header = target?.closest('table thead tr:first-child th');
+  // No ordenar si el usuario pulsa un control; sí permitir clic en el texto/cabecera.
+  if (!header || target.closest('button,input,select,a,textarea,[role="button"]')) return;
+  sortTableByHeader(header);
 }, true);
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const header = event.target instanceof Element ? event.target.closest('table thead tr:first-child th') : null;
   if (!header || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
-  if (header.querySelector('button,input,select,a,textarea,[role="button"]')) return;
+  if (event.target.closest('button,input,select,a,textarea,[role="button"]')) return;
   event.preventDefault();
   sortTableByHeader(header);
 });
@@ -516,9 +517,8 @@ function enhanceTableColumnFilters(root = document) {
     // Prepara todas las cabeceras de datos, también en tablas con filtros propios.
     [...table.tHead.rows[0].cells].forEach(header => {
       const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
-      const hasControls = Boolean(header.querySelector('button,input,select,a,textarea,[role="button"]'));
       const nonDataColumn = !label || /^(?:acción|acciones|opción|opciones)$/i.test(label);
-      if (nonDataColumn || hasControls || header.colSpan > 1 || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) {
+      if (nonDataColumn || header.colSpan > 1 || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) {
         header.dataset.sortable = 'false';
         header.removeAttribute('tabindex');
         header.removeAttribute('aria-label');
