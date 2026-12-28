@@ -40,7 +40,7 @@ export function renderFilamentManagementView(container){
     </nav>
     <section class="management-card filament-management-card" data-panel="overview">
       <div class="filament-management-heading"><div><p class="eyebrow">INVENTARIO POR COLOR</p><h3>Resumen de cada filamento</h3></div><span id="filamentManagementCount"></span></div>
-      <div class="filament-management-filters"><input id="filamentSearch" type="search" placeholder="Buscar filamento o color"><select id="filamentStockFilter"><option value="all">Todos los estados</option><option value="low">Por reponer (≤ 200 g)</option><option value="critical">Crítico (≤ 100 g)</option><option value="difference">Con diferencias</option></select></div>
+      <div class="filament-management-filters"><select id="filamentStockFilter"><option value="all">Todos los estados</option><option value="low">Por reponer (≤ 200 g)</option><option value="critical">Crítico (≤ 100 g)</option><option value="difference">Con diferencias</option></select><button type="button" class="management-button management-button-secondary" id="clearFilamentFilters">Limpiar filtros</button></div>
       <div id="filamentManagementTable"></div>
       <p class="management-help">Stock esperado = compras + stock inicial inferido − consumos + ajustes. Las diferencias no se corrigen automáticamente: deben revisarse y documentarse.</p>
     </section>
@@ -69,7 +69,6 @@ export function renderFilamentManagementView(container){
   const movementsRoot=container.querySelector('#filamentManagementMovements');
   const adjustmentsRoot=container.querySelector('#filamentAdjustmentsTable');
   const form=container.querySelector('#filamentAdjustmentForm');
-  const search=container.querySelector('#filamentSearch');
   const filter=container.querySelector('#filamentStockFilter');
 
   function activateTab(tab){
@@ -91,18 +90,21 @@ export function renderFilamentManagementView(container){
       <article><span>CONSUMO EN TRABAJOS</span><strong>${grams(totalUsed)}</strong><small>${inventoryState.jobMovements.length} movimientos registrados</small></article>
       <article><span>STOCK FÍSICO</span><strong>${grams(totalStock)}</strong><small>${low} colores con 200 g o menos</small></article>
       <article><span>VALOR ACTUAL EN STOCK</span><strong>${money(totalValue)}</strong><small>Inversión histórica: ${money(totalSpend)}</small></article>`;
-    const query=search.value.trim().toLowerCase(), mode=filter.value;
-    const visible=rows.filter(r=>(!query||(r.item.nombre+' '+r.item.colorHex).toLowerCase().includes(query))&&
-      (mode==='all'||(mode==='low'&&r.stock<=200)||(mode==='critical'&&r.stock<=100)||(mode==='difference'&&Math.abs(r.difference)>0.1)));
+    const mode=filter.value;
+    const visible=rows.filter(r=>mode==='all'||(mode==='low'&&r.stock<=200)||(mode==='critical'&&r.stock<=100)||(mode==='difference'&&Math.abs(r.difference)>0.1));
     container.querySelector('#filamentManagementCount').textContent=visible.length+' de '+rows.length+' filamentos';
     table.innerHTML=visible.length?`<div class="inventory-table-wrap"><table class="inventory-table filament-management-table">
-      <thead><tr><th>Filamento</th><th>Comprado</th><th>Usado</th><th>Stock esperado</th><th>Stock físico</th><th>Diferencia</th><th>Restante</th><th>Valor</th></tr></thead><tbody>
-      ${visible.map(r=>{const hex=validHex(r.item.colorHex)?r.item.colorHex:'#c5c9d1';return `<tr>
+      <thead>
+        <tr><th>Filamento</th><th>Comprado</th><th>Usado</th><th>Stock esperado</th><th>Stock físico</th><th>Diferencia</th><th>Restante</th><th>Valor</th><th>Acciones</th></tr>
+        <tr class="filament-column-filters">${['Filamento','Comprado','Usado','Stock esperado','Stock físico','Diferencia','Restante','Valor'].map((label,index)=>`<th><input type="search" data-filament-column-filter="${index}" aria-label="Filtrar ${label}" placeholder="Filtrar…"></th>`).join('')}<th></th></tr>
+      </thead><tbody>
+      ${visible.map(r=>{const hex=validHex(r.item.colorHex)?r.item.colorHex:'#c5c9d1';const values=[r.item.nombre,r.purchased,r.used,r.expected,r.stock,r.difference,r.percent===null?'Sin base':r.percent,stockValue(r.item)];return `<tr data-filament-filter-values="${esc(JSON.stringify(values))}">
         <td><span class="filament-management-name"><i style="--filament-color:${hex}"></i><strong>${esc(r.item.nombre)}</strong></span></td>
         <td>${grams(r.purchased)}</td><td>${grams(r.used)}</td><td>${grams(r.expected)}</td><td><strong>${grams(r.stock)}</strong></td>
         <td class="${Math.abs(r.difference)>0.1?'filament-difference':''}">${r.difference>0?'+':''}${grams(r.difference)}</td>
         <td>${r.percent===null?'<span class="filament-no-data">Sin base</span>':`<div class="filament-progress-cell"><div><span style="width:${r.percent.toFixed(1)}%;background:${hex}"></span></div><b>${r.percent.toFixed(1)}%</b></div>`}</td>
         <td>${money(stockValue(r.item))}</td>
+        <td><button type="button" class="management-button management-button-small" data-edit-filament-stock="${esc(r.item.id)}">Ajustar stock</button></td>
       </tr>`;}).join('')}</tbody></table></div>`:'<div class="inventory-empty">No hay filamentos para mostrar con este filtro.</div>';
 
     const purchases=[...inventoryState.purchases].filter(p=>p.categoria==='Filamento').sort((a,b)=>Number(b.fecha||0)-Number(a.fecha||0));
@@ -135,7 +137,37 @@ export function renderFilamentManagementView(container){
       form.reset();refresh();window.alert('Ajuste registrado y guardado.');
     }catch(error){window.alert(error.message);}
   });
-  search.addEventListener('input',refresh);filter.addEventListener('change',refresh);
+  filter.addEventListener('change',refresh);
+  container.querySelector('#clearFilamentFilters').addEventListener('click',()=>{filter.value='all';table.querySelectorAll('[data-filament-column-filter]').forEach(input=>input.value='');refresh();});
+  table.addEventListener('input',event=>{
+    if(!event.target.matches('[data-filament-column-filter]'))return;
+    const inputs=[...table.querySelectorAll('[data-filament-column-filter]')];
+    let count=0;
+    table.querySelectorAll('tbody tr[data-filament-filter-values]').forEach(row=>{
+      const values=JSON.parse(row.dataset.filamentFilterValues||'[]');
+      const match=inputs.every(input=>{const q=input.value.trim().toLocaleLowerCase('es');return !q||String(values[Number(input.dataset.filamentColumnFilter)]??'').toLocaleLowerCase('es').includes(q);});
+      row.hidden=!match;if(match)count++;
+    });
+    container.querySelector('#filamentManagementCount').textContent=count+' filamentos visibles';
+  });
+  table.addEventListener('click',event=>{
+    const button=event.target.closest('[data-edit-filament-stock]');
+    if(!button)return;
+    const row=getRows().find(item=>item.item.id===button.dataset.editFilamentStock);
+    if(!row)return;
+    const input=window.prompt('Stock físico contado de '+row.item.nombre+' (gramos):',String(row.stock));
+    if(input===null)return;
+    const target=Number(input);
+    if(!Number.isFinite(target)||target<0){window.alert('Introduce un stock válido igual o mayor que cero.');return;}
+    const delta=target-row.stock;
+    if(Math.abs(delta)<0.000001){window.alert('El stock físico no cambió; no se registró ningún ajuste.');return;}
+    const detail=window.prompt('Motivo del ajuste (obligatorio):','Conteo físico / pesaje');
+    if(detail===null)return;
+    try{
+      recordStockAdjustment(row.item.id,{delta,reason:detail.trim()||'Conteo físico / pesaje'});
+      saveAppState().then(persisted=>{if(persisted===false)throw new Error('Firebase no confirmó el guardado.');refresh();window.alert('Stock físico actualizado y ajuste registrado.');}).catch(error=>window.alert(error.message));
+    }catch(error){window.alert(error.message);}
+  });
   window.addEventListener('appstate:loaded',refresh);window.addEventListener('inventory:updated',refresh);
   refresh();
 }
