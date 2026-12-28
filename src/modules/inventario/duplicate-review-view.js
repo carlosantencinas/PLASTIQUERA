@@ -1,5 +1,6 @@
 import { saveAppState } from '../../services/app-store.js';
 import { inventoryState } from '../../services/inventory-store.js';
+import { appState } from '../../services/app-store.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hex = value => /^#[0-9a-f]{6}$/i.test(String(value||'')) ? String(value).toLowerCase() : '';
@@ -56,20 +57,52 @@ export function renderDuplicateReviewView(container){
       <div class="duplicate-review-card-head"><span class="duplicate-review-type ${r.kind==='Exacto'?'is-exact':''}">${r.kind}</span><span class="duplicate-review-score">Coincidencia orientativa: ${r.score}%</span><span class="duplicate-review-state">${r.status==='separate'?'Marcados separados':r.status==='later'?'Revisar después':'Pendiente'}</span></div>
       <div class="duplicate-review-pair">${[r.a,r.b].map(m=>`<div class="duplicate-review-item"><span class="duplicate-review-swatch" style="background:${hex(m.colorHex)||'#c5c9d1'}"></span><div><strong>${esc(m.nombre)}</strong><small>${esc(m.colorHex||'Sin HEX')} · Stock: ${Number(m.stock||0).toLocaleString('es-BO',{maximumFractionDigits:1})} g</small><small>ID: ${esc(m.id)}</small></div></div>`).join('<span class="duplicate-review-versus">VS</span>')}</div>
       <p class="duplicate-review-reason">${r.kind==='Exacto'?'Mismo nombre normalizado y mismo color HEX. Verifica si son registros repetidos.':r.d===null?'Los nombres tienen similitudes; compara fabricante y referencia.':`Distancia RGB aproximada: ${r.d.toFixed(0)} puntos. Compara también acabado, fabricante y referencia.`}</p>
-      <div class="duplicate-review-actions"><button type="button" data-review="separate" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Mantener separados</button><button type="button" data-review="later" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Revisar después</button><button type="button" class="duplicate-review-reset" data-review="clear" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Quitar marca</button></div>
+      <div class="duplicate-review-actions duplicate-review-merge-actions">
+        <button type="button" class="management-button management-button-primary" data-merge="\${esc(r.a.id)}" data-remove="\${esc(r.b.id)}">Unificar en «\${esc(r.a.nombre)}»</button>
+        <button type="button" class="management-button management-button-primary" data-merge="\${esc(r.b.id)}" data-remove="\${esc(r.a.id)}">Unificar en «\${esc(r.b.nombre)}»</button>
+        <button type="button" data-review="separate" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Mantener separados</button>
+        <button type="button" data-review="later" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Revisar después</button>
+        <button type="button" class="duplicate-review-reset" data-review="clear" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Quitar marca</button>
+      </div>
     </article>`).join(''):'<div class="inventory-empty"><strong>No hay coincidencias en esta vista</strong><span>Prueba otro filtro o vuelve a analizar después de actualizar los filamentos.</span></div>';
   }
   filter.addEventListener('change',refresh);
   container.querySelector('[data-refresh-duplicates]').addEventListener('click',refresh);
   list.addEventListener('click',async event=>{
+    const mergeButton=event.target.closest('[data-merge][data-remove]');
+    if(mergeButton){
+      const keepId=mergeButton.dataset.merge,removeId=mergeButton.dataset.remove;
+      const keep=inventoryState.materials.find(m=>m.id===keepId),remove=inventoryState.materials.find(m=>m.id===removeId);
+      if(!keep||!remove)return;
+      const stockKeep=Number(keep.stock||0),stockRemove=Number(remove.stock||0),totalStock=stockKeep+stockRemove;
+      const costKeep=Number(keep.costoPromedio||0),costRemove=Number(remove.costoPromedio||0);
+      const mergedCost=totalStock>0?(stockKeep*costKeep+stockRemove*costRemove)/totalStock:Math.max(costKeep,costRemove);
+      const message='Se conservará:\n'+keep.nombre+'\n\nSe integrará:\n'+remove.nombre+'\n\nStock resultante: '+totalStock.toLocaleString('es-BO',{maximumFractionDigits:2})+' g\nCosto promedio estimado: Bs '+mergedCost.toFixed(4)+'/g\n\nSe reasignarán compras, consumos, ajustes y referencias de trabajos. El registro secundario dejará de existir. ¿Continuar?';
+      if(!window.confirm(message))return;
+      const backup={materials:structuredClone(inventoryState.materials),purchases:structuredClone(inventoryState.purchases),jobMovements:structuredClone(inventoryState.jobMovements),stockAdjustments:structuredClone(inventoryState.stockAdjustments),jobs:structuredClone(appState.jobs)};
+      mergeButton.disabled=true;
+      try{
+        keep.stock=totalStock;keep.costoPromedio=mergedCost;
+        if(Number.isFinite(Number(keep.totalCompradoGramos))&&Number.isFinite(Number(remove.totalCompradoGramos)))keep.totalCompradoGramos=Number(keep.totalCompradoGramos)+Number(remove.totalCompradoGramos);
+        else delete keep.totalCompradoGramos;
+        inventoryState.purchases.forEach(item=>{if(item.materialId===removeId)item.materialId=keepId;});
+        inventoryState.jobMovements.forEach(item=>{if(item.materialId===removeId)item.materialId=keepId;});
+        inventoryState.stockAdjustments.forEach(item=>{if(item.materialId===removeId)item.materialId=keepId;});
+        for(const job of appState.jobs){const data=job?.data;if(!data)continue;if(data.materialId===removeId){data.materialId=keepId;data.materialNombre=keep.nombre;}if(Array.isArray(data.materiales))data.materiales.forEach(row=>{if(row?.materialId===removeId)row.materialId=keepId;});}
+        for(const material of inventoryState.materials)if(material.duplicateReview){delete material.duplicateReview[removeId];delete material.duplicateReview[keepId];}
+        inventoryState.materials=inventoryState.materials.filter(item=>item.id!==removeId);
+        const saved=await saveAppState();
+        if(saved===false)throw new Error('Firebase no confirmó la unificación. Se restauraron los datos en pantalla; revisa la conexión.');
+        window.dispatchEvent(new Event('inventory:updated'));refresh();
+        window.alert('Materiales unificados correctamente. Stock consolidado: '+totalStock.toLocaleString('es-BO',{maximumFractionDigits:2})+' g.');
+      }catch(error){
+        inventoryState.materials=backup.materials;inventoryState.purchases=backup.purchases;inventoryState.jobMovements=backup.jobMovements;inventoryState.stockAdjustments=backup.stockAdjustments;appState.jobs.splice(0,appState.jobs.length,...backup.jobs);refresh();window.alert(error.message||'No se pudo completar la unificación.');
+      }finally{mergeButton.disabled=false;}
+      return;
+    }
     const button=event.target.closest('[data-review]');if(!button)return;
     const a=inventoryState.materials.find(m=>m.id===button.dataset.a),b=inventoryState.materials.find(m=>m.id===button.dataset.b);if(!a||!b)return;
-    try{
-      const status=button.dataset.review;
-      if(status==='clear'){if(a.duplicateReview)delete a.duplicateReview[b.id];if(b.duplicateReview)delete b.duplicateReview[a.id];const saved=await saveAppState();if(saved===false)throw new Error('Firebase no confirmó el guardado.');}
-      else await persist(a,b,status);
-      refresh();
-    }catch(error){window.alert(error.message);}
+    try{const status=button.dataset.review;if(status==='clear'){if(a.duplicateReview)delete a.duplicateReview[b.id];if(b.duplicateReview)delete b.duplicateReview[a.id];const saved=await saveAppState();if(saved===false)throw new Error('Firebase no confirmó el guardado.');}else await persist(a,b,status);refresh();}catch(error){window.alert(error.message);}
   });
   window.addEventListener('appstate:loaded',refresh);
   window.addEventListener('inventory:updated',refresh);
