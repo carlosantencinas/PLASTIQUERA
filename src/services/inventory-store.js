@@ -88,6 +88,24 @@ export function recordPurchase(data) {
     const quantityBase = normalizePurchaseQuantity(quantity, unit);
     const updated = weightedAverageEntry(material, quantityBase, totalPrice);
     Object.assign(material, updated);
+    if (category === 'Filamento') {
+      const samePurchaseMaterial = entry =>
+        entry.id !== purchase.id &&
+        entry.categoria === 'Filamento' &&
+        String(entry.nombre || '').trim().toLowerCase() === name.toLowerCase() &&
+        (/^#[0-9a-f]{6}$/i.test(String(entry.colorHex || '')) ? String(entry.colorHex).toLowerCase() : '') === colorHex;
+      const historicalPurchased = inventoryState.purchases
+        .filter(samePurchaseMaterial)
+        .reduce((sum, entry) => {
+          try { return sum + normalizePurchaseQuantity(entry.cantidad, entry.unidad); }
+          catch { return sum; }
+        }, 0);
+      const previousPurchased = Number.isFinite(Number(material.totalCompradoGramos)) &&
+        material.totalCompradoGramos !== undefined
+        ? Number(material.totalCompradoGramos)
+        : historicalPurchased;
+      material.totalCompradoGramos = previousPurchased + quantityBase;
+    }
   }
 
   return purchase;
