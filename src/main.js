@@ -413,3 +413,65 @@ document.addEventListener('click', event => {
     header.classList.add(direction === 'asc' ? 'is-sort-ascending' : 'is-sort-descending');
   }
 });
+
+
+// Filtros por columna comunes para las tablas que aún no tienen filtros propios.
+// Las tablas con filtros específicos conservan su implementación actual.
+function enhanceTableColumnFilters(root = document) {
+  const tables = [];
+  if (root instanceof HTMLTableElement) tables.push(root);
+  if (root.querySelectorAll) tables.push(...root.querySelectorAll('table'));
+  tables.forEach(table => {
+    if (table.dataset.globalColumnFilters === 'ready' || !table.tHead?.rows.length) return;
+    if (table.tHead.querySelector('input,select')) {
+      table.dataset.globalColumnFilters = 'existing';
+      return;
+    }
+    const headerRow = table.tHead.rows[0];
+    const headers = [...headerRow.cells];
+    if (!headers.length) return;
+    const filterRow = document.createElement('tr');
+    filterRow.className = 'global-table-filter-row';
+    headers.forEach((header, index) => {
+      const cell = document.createElement('th');
+      if (header.colSpan > 1) {
+        cell.colSpan = header.colSpan;
+      } else {
+        const input = document.createElement('input');
+        input.type = 'search';
+        input.placeholder = 'Filtrar…';
+        input.setAttribute('aria-label', 'Filtrar columna ' + (header.innerText.trim() || index + 1));
+        input.dataset.globalTableFilter = String(index);
+        cell.appendChild(input);
+      }
+      filterRow.appendChild(cell);
+    });
+    table.tHead.appendChild(filterRow);
+    table.dataset.globalColumnFilters = 'ready';
+  });
+}
+
+document.addEventListener('input', event => {
+  const input = event.target.closest('input[data-global-table-filter]');
+  if (!input) return;
+  const table = input.closest('table');
+  if (!table) return;
+  const filters = [...table.querySelectorAll('input[data-global-table-filter]')];
+  [...table.tBodies].forEach(body => [...body.rows].forEach(row => {
+    const matches = filters.every(filter => {
+      const query = filter.value.trim().toLocaleLowerCase('es');
+      if (!query) return true;
+      const value = String(row.cells[Number(filter.dataset.globalTableFilter)]?.innerText || '').toLocaleLowerCase('es');
+      return value.includes(query);
+    });
+    row.hidden = !matches;
+  }));
+});
+
+enhanceTableColumnFilters();
+const tableEnhancerObserver = new MutationObserver(records => {
+  records.forEach(record => record.addedNodes.forEach(node => {
+    if (node.nodeType === Node.ELEMENT_NODE) enhanceTableColumnFilters(node);
+  }));
+});
+tableEnhancerObserver.observe(document.body, { childList: true, subtree: true });
