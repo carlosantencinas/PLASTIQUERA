@@ -357,42 +357,86 @@ if('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 
-// Ordenamiento común de tablas: captura temprana para que otros manejadores
-// de clic no bloqueen el ordenamiento. Compatible con tablas dinámicas y múltiples tbody.
+// Ordenamiento común de tablas.
 const tableSortOriginalRows = new WeakMap();
 const tableSortState = new WeakMap();
 
 function sortableCellValue(cell) {
-  const raw = String(cell?.dataset?.sort ?? cell?.innerText ?? '').replace(/\s+/g, ' ').trim();
-  if (!raw || raw === '—' || raw === '-') return { type: 'empty', value: '' };
-  const dateMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-  if (dateMatch) {
-    const year = Number(dateMatch[3]) < 100 ? 2000 + Number(dateMatch[3]) : Number(dateMatch[3]);
-    const date = new Date(year, Number(dateMatch[2]) - 1, Number(dateMatch[1])).getTime();
+  const raw = String(cell?.dataset?.sort ?? cell?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+  if (!raw || /^(?:—|-|n\/?a)$/i.test(raw)) return { type: 'empty', value: '' };
+
+  // Fechas ISO y fechas habituales DD/MM/YYYY o DD-MM-YYYY.
+  const isoDate = raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[T ].*)?$/);
+  const localDate = raw.match(/^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})$/);
+  if (isoDate || localDate) {
+    const parts = isoDate
+      ? [Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3])]
+      : [Number(localDate[3]) < 100 ? 2000 + Number(localDate[3]) : Number(localDate[3]), Number(localDate[2]) - 1, Number(localDate[1])];
+    const date = new Date(parts[0], parts[1], parts[2]).getTime();
     if (Number.isFinite(date)) return { type: 'number', value: date };
   }
-  const cleaned = raw.replace(/(?:Bs\.?|BOB|USD|US\$|g|kg|mm|cm|%)/gi, '').replace(/[^\d,.-]/g, '');
-  if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)?(?:,\d+)?$/.test(cleaned) && /\d/.test(cleaned)) {
-    const number = Number(cleaned.replace(/\./g, '').replace(',', '.'));
+
+  // Admite formatos locales 1.234,56 y 1234,56, además de 1234.56.
+  const numeric = raw
+    .replace(/(?:Bs\\.?|BOB|USD|US\\$|\\$|€|g|kg|mm|cm|m|%)/gi, '')
+    .replace(/\\s/g, '')
+    .replace(/[^\\d,.-]/g, '');
+  if (/^-?\\d[\\d.,]*$/.test(numeric)) {
+    let normalized = numeric;
+    if (numeric.includes(',') && numeric.includes('.')) {
+      normalized = numeric.lastIndexOf(',') > numeric.lastIndexOf('.')
+        ? numeric.replace(/\\./g, '').replace(',', '.')
+        : numeric.replace(/,/g, '');
+    } else if (numeric.includes(',')) {
+      normalized = numeric.replace(',', '.');
+    } else if ((numeric.match(/\\./g) || []).length > 1) {
+      normalized = numeric.replace(/\\./g, '');
+    } else if (/^-?\\d{1,3}\\.\\d{3}$/.test(numeric)) {
+      normalized = numeric.replace('.', '');
+    }
+    const number = Number(normalized);
     if (Number.isFinite(number)) return { type: 'number', value: number };
   }
   return { type: 'text', value: raw.toLocaleLowerCase('es') };
 }
 
-document.addEventListener('click', event => {
-  const header = event.target instanceof Element ? event.target.closest('table thead th') : null;
-  if (!header || event.target.closest('button,input,select,a,textarea,[role="button"]')) return;
+// Devuelve la celda que ocupa una columna lógica, respetando colspan.
+function cellAtLogicalColumn(row, targetColumn) {
+  let column = 0;
+  for (const cell of [...(row?.cells || [])]) {
+    const span = Math.max(1, Number(cell.colSpan) || 1);
+    if (targetColumn >= column && targetColumn < column + span) return cell;
+    column += span;
+  }
+  return null;
+}
+
+function logicalColumnIndex(row, targetCell) {
+  let column = 0;
+  for (const cell of [...(row?.cells || [])]) {
+    if (cell === targetCell) return column;
+    column += Math.max(1, Number(cell.colSpan) || 1);
+  }
+  return -1;
+}
+
+function sortTableByHeader(header) {
+  if (!(header instanceof HTMLTableCellElement) || header.tagName !== 'TH') return;
+  if (header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
+  if (header.querySelector('button,input,select,a,textarea,[role="button"]')) return;
+
   const table = header.closest('table');
   const headerRow = header.parentElement;
-  if (!table || !table.tBodies.length || headerRow !== table.tHead?.rows[0]) return;
-  const columnIndex = [...headerRow.cells].indexOf(header);
-  if (columnIndex < 0 || header.colSpan > 1) return;
+  if (!table?.tBodies.length || headerRow !== table.tHead?.rows[0] || header.colSpan > 1) return;
+  const columnIndex = logicalColumnIndex(headerRow, header);
+  if (columnIndex < 0) return;
 
-  const bodyRows = [...table.tBodies].flatMap(body => [...body.rows]);
-  const rows = bodyRows.filter(row => !row.classList.contains('global-table-filter-row'));
-  if (rows.length < 2) return;
+  const allRows = [...table.tBodies].flatMap(body => [...body.rows])
+    .filter(row => !row.classList.contains('global-table-filter-row'));
+  if (allRows.length < 2) return;
+
   if (!tableSortOriginalRows.has(table)) {
-    tableSortOriginalRows.set(table, new Map(rows.map((row, index) => [row, index])));
+    tableSortOriginalRows.set(table, new Map(allRows.map((row, index) => [row, index])));
   }
   const original = tableSortOriginalRows.get(table);
   const previous = tableSortState.get(table);
@@ -400,49 +444,60 @@ document.addEventListener('click', event => {
     ? (previous.direction === 'asc' ? 'desc' : previous.direction === 'desc' ? 'original' : 'asc')
     : 'asc';
 
-  if (direction === 'original') {
-    rows.sort((a,b) => (original.get(a) ?? 0) - (original.get(b) ?? 0));
-    tableSortState.delete(table);
-  } else {
-    const factor = direction === 'asc' ? 1 : -1;
-    rows.sort((a,b) => {
-      const av = sortableCellValue(a.cells[columnIndex]);
-      const bv = sortableCellValue(b.cells[columnIndex]);
-      if (av.type === 'empty' || bv.type === 'empty') {
-        if (av.type === bv.type) return (original.get(a) ?? 0) - (original.get(b) ?? 0);
-        return av.type === 'empty' ? 1 : -1;
-      }
-      const cmp = av.type === 'number' && bv.type === 'number'
-        ? av.value - bv.value
-        : String(av.value).localeCompare(String(bv.value), 'es', {numeric:true,sensitivity:'base'});
-      return cmp * factor || (original.get(a) ?? 0) - (original.get(b) ?? 0);
-    });
-    tableSortState.set(table, {column:columnIndex,direction});
-  }
-
-  // Reinsertar solo filas de datos; mantiene filas auxiliares y filtros.
-  const rowSet = new Set(rows);
+  // Mantiene separados los grupos definidos por cada tbody; ordena cada grupo.
   table.tBodies.forEach(body => {
-    const bodyData = [...body.rows].filter(row => rowSet.has(row));
-    if (bodyData.length) {
-      const fragment = document.createDocumentFragment();
-      bodyData.forEach(row => fragment.appendChild(row));
-      body.appendChild(fragment);
+    const rows = [...body.rows].filter(row => !row.classList.contains('global-table-filter-row'));
+    if (rows.length < 2) return;
+    if (direction === 'original') {
+      rows.sort((a, b) => (original.get(a) ?? 0) - (original.get(b) ?? 0));
+    } else {
+      const factor = direction === 'asc' ? 1 : -1;
+      rows.sort((a, b) => {
+        const av = sortableCellValue(cellAtLogicalColumn(a, columnIndex));
+        const bv = sortableCellValue(cellAtLogicalColumn(b, columnIndex));
+        if (av.type === 'empty' || bv.type === 'empty') {
+          if (av.type === bv.type) return (original.get(a) ?? 0) - (original.get(b) ?? 0);
+          return av.type === 'empty' ? 1 : -1;
+        }
+        // No mezcla arbitrariamente textos y números; los números van antes.
+        if (av.type !== bv.type) return av.type === 'number' ? -1 : 1;
+        const cmp = av.type === 'number'
+          ? av.value - bv.value
+          : av.value.localeCompare(bv.value, 'es', { numeric: true, sensitivity: 'base' });
+        return (cmp * factor) || (original.get(a) ?? 0) - (original.get(b) ?? 0);
+      });
     }
+    const fragment = document.createDocumentFragment();
+    rows.forEach(row => fragment.appendChild(row));
+    body.appendChild(fragment);
   });
-  // Las tablas normales tienen un tbody; mover filas ordenadas en su conjunto.
-  if (table.tBodies.length === 1) rows.forEach(row => table.tBodies[0].appendChild(row));
 
-  table.querySelectorAll('thead th').forEach(th => {
+  if (direction === 'original') tableSortState.delete(table);
+  else tableSortState.set(table, { column: columnIndex, direction });
+
+  table.querySelectorAll('thead tr:first-child th').forEach(th => {
     th.removeAttribute('aria-sort');
-    th.classList.remove('is-sort-ascending','is-sort-descending');
+    th.classList.remove('is-sort-ascending', 'is-sort-descending');
   });
   if (direction !== 'original') {
-    header.setAttribute('aria-sort',direction === 'asc' ? 'ascending' : 'descending');
+    header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
     header.classList.add(direction === 'asc' ? 'is-sort-ascending' : 'is-sort-descending');
   }
+}
+
+document.addEventListener('click', event => {
+  const header = event.target instanceof Element ? event.target.closest('table thead tr:first-child th') : null;
+  if (header) sortTableByHeader(header);
 }, true);
 
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const header = event.target instanceof Element ? event.target.closest('table thead tr:first-child th') : null;
+  if (!header || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
+  if (header.querySelector('button,input,select,a,textarea,[role="button"]')) return;
+  event.preventDefault();
+  sortTableByHeader(header);
+});
 // Filtros por columna comunes para las tablas que aún no tienen filtros propios.
 // Las tablas con filtros específicos conservan su implementación actual.
 function enhanceTableColumnFilters(root = document) {
