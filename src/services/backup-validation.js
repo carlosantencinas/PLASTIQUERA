@@ -34,6 +34,7 @@ export function validateBackupData(data) {
   for (const key of COLLECTIONS) {
     const candidates = aliases[key] || [key];
     const value = candidates.map(name => data[name]).find(Array.isArray);
+    if (key === 'stockAdjustments' && value === undefined) { normalized[key] = []; continue; }
     if (!Array.isArray(value)) fail('falta la lista obligatoria "' + key + '".');
     normalized[key] = value;
   }
