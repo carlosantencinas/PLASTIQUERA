@@ -10,6 +10,7 @@ import {
   inventoryState,
   recordPurchase,
   deletePurchase,
+  updatePurchaseColor,
   setMaterialStock,
   deleteMaterial,
   getInventorySummary,
@@ -119,7 +120,10 @@ function renderPurchases() {
       <td>${escapeText(item.proveedor || '—')}</td>
       <td>${item.cantidad} ${UNIT_INFO[item.unidad]?.label || ''}</td>
       <td>${money(item.precioTotal)}</td>
-      <td><button type="button" class="inventory-icon-danger" data-remove-purchase="${item.id}" aria-label="Eliminar compra">×</button></td>
+      <td class="inventory-purchase-actions">
+        ${item.categoria==='Filamento'? `<button type="button" class="inventory-action-small" data-edit-purchase-color="${escapeText(item.id)}">${item.colorHex?'Editar color':'Asignar color'}</button>` : ''}
+        <button type="button" class="inventory-icon-danger" data-remove-purchase="${escapeText(item.id)}" aria-label="Eliminar compra">×</button>
+      </td>
     </tr>`).join('')}</tbody>
   </table></div>`;
 }
@@ -301,6 +305,34 @@ export function renderInventoryView(container) {
   container.querySelector('[data-print-all]').addEventListener('click', () => printBarcodeLabels(inventoryState.materials));
 
   purchasesRoot.addEventListener('click', event => {
+    const editColor = event.target.closest('[data-edit-purchase-color]');
+    if (editColor) {
+      const purchase = inventoryState.purchases.find(item => item.id === editColor.dataset.editPurchaseColor);
+      if (!purchase) return;
+      const candidates = inventoryState.materials.filter(item =>
+        item.categoria === 'Filamento' &&
+        String(item.nombre || '').trim().toLowerCase() === String(purchase.nombre || '').trim().toLowerCase() &&
+        /^#[0-9a-f]{6}$/i.test(String(item.colorHex || ''))
+      );
+      const uniqueColors = [...new Set(candidates.map(item => String(item.colorHex).toLowerCase()))];
+      const suggested = purchase.colorHex || (uniqueColors.length === 1 ? uniqueColors[0] : '');
+      const hint = uniqueColors.length > 1
+        ? '\\nColores existentes para este nombre: ' + uniqueColors.join(', ')
+        : '';
+      const value = window.prompt(
+        'Asigna el color de esta compra en formato hexadecimal (ej. #fafafa).' +
+        hint + '\\nDeja vacío para quitar la asignación.',
+        suggested
+      );
+      if (value === null) return;
+      try {
+        updatePurchaseColor(purchase.id, value);
+        saveAppState();
+        refresh();
+        window.alert('Color de la compra actualizado. El stock físico no se modificó.');
+      } catch (error) { window.alert(error.message); }
+      return;
+    }
     const remove = event.target.closest('[data-remove-purchase]');
     if (!remove) return;
     if (!window.confirm('¿Eliminar esta compra del historial? El stock NO se modificará.')) return;
