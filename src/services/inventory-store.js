@@ -114,6 +114,17 @@ export function recordPurchase(data) {
 }
 
 /** El historial se elimina sin revertir la entrada de stock, por compatibilidad con 3DBoys. */
+export function updatePurchaseColor(id, colorHex) {
+  const purchase = inventoryState.purchases.find(item => item.id === id);
+  if (!purchase) throw new Error('No se encontró la compra.');
+  if (purchase.categoria !== 'Filamento') throw new Error('Solo se puede asignar color a compras de filamento.');
+  const color = String(colorHex || '').trim().toLowerCase();
+  if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Introduce un color hexadecimal válido, por ejemplo #fafafa.');
+  if (color) purchase.colorHex = color;
+  else delete purchase.colorHex;
+  return purchase;
+}
+
 export function deletePurchase(id) {
   inventoryState.purchases = inventoryState.purchases.filter(item => item.id !== id);
 }
