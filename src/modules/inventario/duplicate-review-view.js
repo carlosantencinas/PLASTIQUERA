@@ -1,6 +1,5 @@
-import { saveAppState } from '../../services/app-store.js';
+import { appState, saveAppState } from '../../services/app-store.js';
 import { inventoryState } from '../../services/inventory-store.js';
-import { appState } from '../../services/app-store.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hex = value => /^#[0-9a-f]{6}$/i.test(String(value||'')) ? String(value).toLowerCase() : '';
@@ -58,11 +57,11 @@ export function renderDuplicateReviewView(container){
       <div class="duplicate-review-pair">${[r.a,r.b].map(m=>`<div class="duplicate-review-item"><span class="duplicate-review-swatch" style="background:${hex(m.colorHex)||'#c5c9d1'}"></span><div><strong>${esc(m.nombre)}</strong><small>${esc(m.colorHex||'Sin HEX')} · Stock: ${Number(m.stock||0).toLocaleString('es-BO',{maximumFractionDigits:1})} g</small><small>ID: ${esc(m.id)}</small></div></div>`).join('<span class="duplicate-review-versus">VS</span>')}</div>
       <p class="duplicate-review-reason">${r.kind==='Exacto'?'Mismo nombre normalizado y mismo color HEX. Verifica si son registros repetidos.':r.d===null?'Los nombres tienen similitudes; compara fabricante y referencia.':`Distancia RGB aproximada: ${r.d.toFixed(0)} puntos. Compara también acabado, fabricante y referencia.`}</p>
       <div class="duplicate-review-actions duplicate-review-merge-actions">
-        <button type="button" class="management-button management-button-primary" data-merge="\${esc(r.a.id)}" data-remove="\${esc(r.b.id)}">Unificar en «\${esc(r.a.nombre)}»</button>
-        <button type="button" class="management-button management-button-primary" data-merge="\${esc(r.b.id)}" data-remove="\${esc(r.a.id)}">Unificar en «\${esc(r.b.nombre)}»</button>
-        <button type="button" data-review="separate" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Mantener separados</button>
-        <button type="button" data-review="later" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Revisar después</button>
-        <button type="button" class="duplicate-review-reset" data-review="clear" data-a="\${esc(r.a.id)}" data-b="\${esc(r.b.id)}">Quitar marca</button>
+        <button type="button" class="management-button management-button-primary" data-merge="${esc(r.a.id)}" data-remove="${esc(r.b.id)}">Unificar en «${esc(r.a.nombre)}»</button>
+        <button type="button" class="management-button management-button-primary" data-merge="${esc(r.b.id)}" data-remove="${esc(r.a.id)}">Unificar en «${esc(r.b.nombre)}»</button>
+        <button type="button" data-review="separate" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Mantener separados</button>
+        <button type="button" data-review="later" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Revisar después</button>
+        <button type="button" class="duplicate-review-reset" data-review="clear" data-a="${esc(r.a.id)}" data-b="${esc(r.b.id)}">Quitar marca</button>
       </div>
     </article>`).join(''):'<div class="inventory-empty"><strong>No hay coincidencias en esta vista</strong><span>Prueba otro filtro o vuelve a analizar después de actualizar los filamentos.</span></div>';
   }
