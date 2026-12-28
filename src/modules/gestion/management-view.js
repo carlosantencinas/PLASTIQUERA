@@ -1,5 +1,6 @@
 import JsBarcode from 'jsbarcode';
 import { getMostUsedFilament, filamentColorCode, buildProductCode } from '../../calculations/product-codes.js';
+import { normalizePurchaseQuantity } from '../../calculations/inventory.js';
 import { uploadProductImage } from '../../services/product-images.js';
 import { appState, saveAppState, exportBackup, importBackup, makeId, DEFAULT_SETTINGS } from '../../services/app-store.js';
 import { inventoryState, applyProductionBatchMaterials, reverseProductionBatchMaterials } from '../../services/inventory-store.js';
@@ -171,12 +172,26 @@ function dashboard() {
       const channels=[0,2,4].map(index=>parseInt(hex.slice(index,index+2),16)/255).map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4);
       const luminance=0.2126*channels[0]+0.7152*channels[1]+0.0722*channels[2];
       const textColor=luminance>0.179?'#171717':'#ffffff';
+      const matchingPurchases=inventoryState.purchases.filter(purchase =>
+        purchase.categoria==='Filamento' &&
+        String(purchase.nombre||'').trim().toLowerCase()===String(item.nombre||'').trim().toLowerCase() &&
+        (/^#[0-9a-f]{6}$/i.test(String(purchase.colorHex||''))?String(purchase.colorHex).toLowerCase():'')===color.toLowerCase()
+      );
+      const historicalPurchased=matchingPurchases.reduce((sum,purchase)=>{
+        try{return sum+normalizePurchaseQuantity(purchase.cantidad,purchase.unidad);}catch{return sum;}
+      },0);
+      const purchased=Number.isFinite(Number(item.totalCompradoGramos))&&item.totalCompradoGramos!==undefined
+        ?Number(item.totalCompradoGramos)
+        :historicalPurchased;
+      const stock=Math.max(0,Number(item.stock||0));
+      const percentage=purchased>0?Math.max(0,Math.min(100,stock/purchased*100)):(stock>0?100:0);
+      const fillStop=10+(percentage*0.9);
       const typeMatch=String(item.nombre).toUpperCase().match(/\\b(PETG|PLA|TPU|ABS|ASA|PVA|HIPS|PC|NYLON|PA|PET|PLA\\+|PETG\\+)\\b/);
       return {
         name:item.nombre,
         type:typeMatch?.[0]||String(item.nombre).trim().toUpperCase(),
         color,textColor,
-        stock:Math.max(0,Number(item.stock||0)),
+        stock,purchased,percentage,fillStop,
       };
     });
   return `<div class="management-stats dashboard-production-stats">
@@ -189,7 +204,7 @@ function dashboard() {
   <div class="management-card dashboard-filament-card">
     <div class="dashboard-section-heading"><div><p class="eyebrow">MATERIALES</p><h3>Filamento restante por color</h3></div><span>${filamentRows.length} materiales</span></div>
     ${filamentRows.length?`<div class="dashboard-filament-list">${filamentRows.map(item=>`
-      <div class="dashboard-filament-tile" style="--tile-color:${item.color};--tile-text:${item.textColor}">
+      <div class="dashboard-filament-tile" style="--tile-color:${item.color};--tile-text:${item.textColor};--tile-fill:${item.fillStop}%">
         <span class="dashboard-filament-type">${esc(item.type)}</span>
         <strong class="dashboard-filament-stock">${item.stock.toLocaleString('es-BO',{maximumFractionDigits:1})}<small>g</small></strong>
         <span class="dashboard-filament-material-name">${esc(item.name)}</span>
