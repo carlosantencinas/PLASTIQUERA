@@ -2073,3 +2073,34 @@ body { background: #f5f5f2; }
  .quote-preview-actions .job-action{flex:1}
  .quote-preview-dialog iframe{height:calc(100% - 102px)}
 }
+
+
+/* Gestión dedicada de filamentos */
+.filament-management { display:grid; gap:18px; }
+.filament-management-intro { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.filament-management-intro h2 { margin:3px 0 6px; color:#172238; font-size:24px; }
+.filament-management-intro p:not(.eyebrow) { max-width:760px; margin:0; color:#68758c; font-size:13px; line-height:1.5; }
+.filament-management-link { display:inline-flex; align-items:center; justify-content:center; padding:10px 14px; border-radius:9px; background:#172238; color:white; text-decoration:none; font-size:12px; font-weight:750; }
+.filament-management-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.filament-management-stats article { min-width:0; padding:15px 16px; border:1px solid #e8ebf0; border-radius:12px; background:#fff; box-shadow:0 3px 12px rgba(20,24,32,.04); }
+.filament-management-stats article span { display:block; color:#778397; font-size:10px; font-weight:800; letter-spacing:.055em; }
+.filament-management-stats article strong { display:block; margin-top:7px; color:#172238; font-size:23px; font-weight:850; font-variant-numeric:tabular-nums; }
+.filament-management-stats article small { display:block; margin-top:4px; color:#8490a0; font-size:10px; }
+.filament-management-card { min-width:0; }
+.filament-management-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:13px; }
+.filament-management-heading h3 { margin:2px 0 0; color:#172238; font-size:17px; }
+.filament-management-heading > span,.filament-management-heading > a { color:#68758c; font-size:11px; font-weight:700; }
+.filament-management-heading > a { text-decoration:none; }
+.filament-management-name { display:flex; align-items:center; gap:8px; min-width:150px; }
+.filament-management-name i { flex:0 0 18px; width:18px; height:18px; border:1px solid rgba(0,0,0,.12); border-radius:5px; background:var(--filament-color); }
+.filament-progress-cell { display:flex; align-items:center; gap:7px; min-width:90px; }
+.filament-progress-cell > div { width:68px; height:7px; overflow:hidden; border-radius:20px; background:#edf0f4; }
+.filament-progress-cell > div span { display:block; height:100%; border-radius:inherit; }
+.filament-progress-cell b { color:#4b5563; font-size:10px; }
+.filament-stock-status { display:inline-flex; padding:4px 7px; border-radius:20px; font-size:10px; font-weight:800; }
+.filament-stock-status.is-ok { background:#e8f7ef; color:#187447; }
+.filament-stock-status.is-low { background:#fff5dc; color:#946200; }
+.filament-stock-status.is-critical { background:#ffebeb; color:#b42318; }
+.filament-management-table button { padding:6px 9px; border:1px solid #dfe4eb; border-radius:7px; background:#fff; color:#344054; font-size:10px; font-weight:700; cursor:pointer; }
+@media(max-width:900px) { .filament-management-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .filament-management-stats { gap:8px; } .filament-management-stats article { padding:12px; } .filament-management-stats article strong { font-size:19px; } .filament-management-intro h2 { font-size:21px; } }
