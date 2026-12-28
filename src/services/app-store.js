@@ -49,7 +49,7 @@ export function replaceAppStateFromCloud(data = {}) {
   appState.consignments = Array.isArray(data.consignments) ? data.consignments : (Array.isArray(data.consignaciones) ? data.consignaciones : []);
     appState.expenses = Array.isArray(data.expenses) ? data.expenses : [];
   appState.settings = { ...DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) };
-  loadInventorySnapshot({ materials: data.materials || [], purchases: data.purchases || [], jobMovements: data.jobMovements || [] });
+  loadInventorySnapshot({ materials: data.materials || [], purchases: data.purchases || [], jobMovements: data.jobMovements || [], stockAdjustments: data.stockAdjustments || [] });
   // Los registros anteriores a los estados se consideran trabajos históricos ya realizados.
   for (const job of appState.jobs) {
     if (!job?.data) continue;
@@ -73,7 +73,7 @@ export function loadAppState() {
   appState.consignments = [];
   appState.expenses = [];
   appState.settings = { ...DEFAULT_SETTINGS };
-  loadInventorySnapshot({ materials: [], purchases: [], jobMovements: [] });
+  loadInventorySnapshot({ materials: [], purchases: [], jobMovements: [], stockAdjustments: [] });
   return false;
 }
 
@@ -102,6 +102,7 @@ export function exportBackup() {
     materials: inventoryState.materials,
     purchases: inventoryState.purchases,
     jobMovements: inventoryState.jobMovements,
+    stockAdjustments: inventoryState.stockAdjustments,
     settings: appState.settings,
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -121,13 +122,13 @@ export function importBackup(file) {
         jobs: appState.jobs, products: appState.products, clients: appState.clients,
         sales: appState.sales, consignments: appState.consignments, expenses: appState.expenses,
         settings: appState.settings, materials: inventoryState.materials,
-        purchases: inventoryState.purchases, jobMovements: inventoryState.jobMovements,
+        purchases: inventoryState.purchases, jobMovements: inventoryState.jobMovements, stockAdjustments: inventoryState.stockAdjustments,
       }));
       try {
         const data = JSON.parse(String(reader.result || '{}'));
         if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no contiene un respaldo válido.');
         const validated = validateBackupData(data);
-        const { jobs, products, clients, sales, consignments, expenses, materials, purchases, jobMovements } = validated;
+        const { jobs, products, clients, sales, consignments, expenses, materials, purchases, jobMovements, stockAdjustments } = validated;
         appState.jobs.splice(0, appState.jobs.length, ...jobs);
         appState.products = products;
         appState.clients = clients;
@@ -135,7 +136,7 @@ export function importBackup(file) {
         appState.consignments = consignments;
         appState.expenses = expenses;
         appState.settings = { ...DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) };
-        loadInventorySnapshot({ materials, purchases, jobMovements });
+        loadInventorySnapshot({ materials, purchases, jobMovements, stockAdjustments });
         normalizeConsignments();
         linkClientRecords();
         restoreLegacyJobMovements();
@@ -150,7 +151,7 @@ export function importBackup(file) {
         appState.consignments = previous.consignments;
         appState.expenses = previous.expenses;
         appState.settings = previous.settings;
-        loadInventorySnapshot({ materials: previous.materials, purchases: previous.purchases, jobMovements: previous.jobMovements });
+        loadInventorySnapshot({ materials: previous.materials, purchases: previous.purchases, jobMovements: previous.jobMovements, stockAdjustments: previous.stockAdjustments });
         reject(error);
       }
     };
