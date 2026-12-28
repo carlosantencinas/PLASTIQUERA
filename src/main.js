@@ -378,9 +378,9 @@ function sortableCellValue(cell) {
 
   // Admite formatos locales 1.234,56 y 1234,56, además de 1234.56.
   const numeric = raw
-    .replace(/(?:Bs\.?|BOB|USD|US\$|\$|€|g|kg|mm|cm|m|%)/gi, '')
-    .replace(/\s/g, '')
-    .replace(/[^\d,.-]/g, '');
+    .replace(/^(?:Bs\.?|BOB|USD|US\$|\$|€)\s*/i, '')
+    .replace(/\s*(?:Bs\.?|BOB|USD|US\$|\$|€|kg|g|mm|cm|m|%)$/i, '')
+    .replace(/\s/g, '');
   if (/^-?\d[\d.,]*$/.test(numeric)) {
     let normalized = numeric;
     if (numeric.includes(',') && numeric.includes('.')) {
@@ -439,6 +439,10 @@ function sortTableByHeader(header) {
     tableSortOriginalRows.set(table, new Map(allRows.map((row, index) => [row, index])));
   }
   const original = tableSortOriginalRows.get(table);
+  let nextOriginalIndex = original.size;
+  allRows.forEach(row => {
+    if (!original.has(row)) original.set(row, nextOriginalIndex++);
+  });
   const previous = tableSortState.get(table);
   const direction = previous?.column === columnIndex
     ? (previous.direction === 'asc' ? 'desc' : previous.direction === 'desc' ? 'original' : 'asc')
