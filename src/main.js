@@ -461,7 +461,7 @@ function sortTableByHeader(header) {
     : 'asc';
 
   // Mantiene separados los grupos definidos por cada tbody; ordena cada grupo.
-  table.tBodies.forEach(body => {
+  [...table.tBodies].forEach(body => {
     const rows = [...body.rows].filter(row => !row.classList.contains('global-table-filter-row'));
     if (rows.length < 2) return;
     if (direction === 'original') {
