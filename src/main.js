@@ -420,15 +420,26 @@ function logicalColumnIndex(row, targetCell) {
   return -1;
 }
 
+function getTableDataHeaderRow(table) {
+  if (!table?.tHead?.rows?.length) return null;
+  // Algunas tablas incluyen filas superiores de agrupación. Elegir la fila
+  // que contiene las cabeceras de datos individuales, no asumir siempre la primera.
+  const rows = [...table.tHead.rows];
+  return rows.find(row => [...row.cells].some(cell => {
+    const label = String(cell.dataset.sortLabel || cell.innerText || '').replace(/\s+/g, ' ').trim();
+    return cell.colSpan === 1 && label && !/^(?:acción|acciones|opción|opciones)$/i.test(label);
+  })) || rows[0];
+}
+
 function sortTableByHeader(header) {
   if (!(header instanceof HTMLTableCellElement) || header.tagName !== 'TH') return;
   const headerLabel = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
-  if (header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
+  if (header.dataset.sortable !== 'true' || header.classList.contains('no-sort')) return;
   // Las columnas de acciones o sin título no contienen datos comparables.
   if (!headerLabel || /^(?:acción|acciones|opción|opciones)$/i.test(headerLabel)) return;
   const table = header.closest('table');
   const headerRow = header.parentElement;
-  if (!table?.tBodies.length || headerRow !== table.tHead?.rows[0] || header.colSpan > 1) return;
+  if (!table?.tBodies.length || headerRow !== getTableDataHeaderRow(table) || header.colSpan > 1) return;
   const columnIndex = logicalColumnIndex(headerRow, header);
   if (columnIndex < 0) return;
 
@@ -492,7 +503,7 @@ function sortTableByHeader(header) {
 
 document.addEventListener('click', event => {
   const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-  const header = target?.closest('table thead tr:first-child th');
+  const header = target?.closest('table thead th[data-sortable="true"]');
   // No ordenar si el usuario pulsa un control; sí permitir clic en el texto/cabecera.
   if (!header || target.closest('button,input,select,a,textarea,[role="button"]')) return;
   sortTableByHeader(header);
@@ -500,7 +511,7 @@ document.addEventListener('click', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  const header = event.target instanceof Element ? event.target.closest('table thead tr:first-child th') : null;
+  const header = event.target instanceof Element ? event.target.closest('table thead th[data-sortable="true"]') : null;
   if (!header || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) return;
   if (event.target.closest('button,input,select,a,textarea,[role="button"]')) return;
   event.preventDefault();
@@ -514,8 +525,10 @@ function enhanceTableColumnFilters(root = document) {
   if (root.querySelectorAll) tables.push(...root.querySelectorAll('table'));
   tables.forEach(table => {
     if (!table.tHead?.rows.length) return;
-    // Prepara todas las cabeceras de datos, también en tablas con filtros propios.
-    [...table.tHead.rows[0].cells].forEach(header => {
+    // Prepara las cabeceras reales de datos, incluso si hay filas superiores agrupadas.
+    const dataHeaderRow = getTableDataHeaderRow(table);
+    if (!dataHeaderRow) return;
+    [...dataHeaderRow.cells].forEach(header => {
       const label = String(header.dataset.sortLabel || header.innerText || '').replace(/\s+/g, ' ').trim();
       const nonDataColumn = !label || /^(?:acción|acciones|opción|opciones)$/i.test(label);
       if (nonDataColumn || header.colSpan > 1 || header.dataset.sortable === 'false' || header.classList.contains('no-sort')) {
@@ -533,7 +546,7 @@ function enhanceTableColumnFilters(root = document) {
       table.dataset.globalColumnFilters = 'existing';
       return;
     }
-    const headerRow = table.tHead.rows[0];
+    const headerRow = dataHeaderRow;
     const headers = [...headerRow.cells];
     if (!headers.length) return;
     const filterRow = document.createElement('tr');
@@ -579,8 +592,18 @@ document.addEventListener('input', event => {
 
 enhanceTableColumnFilters();
 const tableEnhancerObserver = new MutationObserver(records => {
-  records.forEach(record => record.addedNodes.forEach(node => {
-    if (node.nodeType === Node.ELEMENT_NODE) enhanceTableColumnFilters(node);
-  }));
+  const pendingTables = new Set();
+  records.forEach(record => {
+    const target = record.target instanceof Element ? record.target : record.target.parentElement;
+    const ownerTable = target?.closest('table');
+    if (ownerTable) pendingTables.add(ownerTable);
+    record.addedNodes.forEach(node => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches?.('table')) pendingTables.add(node);
+      node.querySelectorAll?.('table').forEach(table => pendingTables.add(table));
+      node.closest?.('table') && pendingTables.add(node.closest('table'));
+    });
+  });
+  pendingTables.forEach(table => enhanceTableColumnFilters(table));
 });
 tableEnhancerObserver.observe(document.body, { childList: true, subtree: true });
