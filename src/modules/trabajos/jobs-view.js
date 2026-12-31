@@ -250,9 +250,11 @@ function renderHistory(filters = {}) {
             uniqueColors.push({key,label,swatch:hex || namedColor || '#d5dbe5'});
           }
         });
+        const activeProductionBatches = (Array.isArray(job.data.productionBatches) ? job.data.productionBatches : []).filter(batch => batch.status !== 'reversed');
+        const productionExecutions = (job.data.estadoTrabajo || 'realizado') === 'realizado' ? 1 + activeProductionBatches.length : 0;
         return `
         <tr>
-          <td><strong>${escapeText(job.data.nombre)}</strong><small>${escapeText(job.data.codigoCatalogo || 'Código pendiente')} · ${escapeText(job.data.cliente || 'Sin cliente')} · ${escapeText(appState.products.find(p=>p.id===job.data.productoId)?.nombre || 'Sin producto vinculado')}</small></td>
+          <td><strong>${escapeText(job.data.nombre)}</strong><small>${escapeText(job.data.codigoCatalogo || 'Código pendiente')} · ${escapeText(job.data.cliente || 'Sin cliente')} · ${escapeText(appState.products.find(p=>p.id===job.data.productoId)?.nombre || 'Sin producto vinculado')}</small>${productionExecutions ? `<small class="job-production-counter">Producciones registradas: <b>${productionExecutions}</b> · Repeticiones adicionales: ${activeProductionBatches.length}</small>` : ''}</td>
           <td><span class="job-status job-status-${escapeText(job.data.estadoTrabajo || 'realizado')}">${statusLabels[job.data.estadoTrabajo || 'realizado'] || job.data.estadoTrabajo}</span><small>${orderLabels[job.data.estadoPedido || 'recibido'] || 'Pedido recibido'}</small></td>
           <td>${job.data.fechaEntrega ? new Date(job.data.fechaEntrega).toLocaleDateString('es-BO') : 'Sin plazo'}</td>
           <td><div class="job-filament-summary"><strong>${totalGrams > 0 ? totalGrams.toLocaleString('es-BO',{maximumFractionDigits:1}) + ' g' : '—'}</strong>
@@ -263,7 +265,7 @@ function renderHistory(filters = {}) {
           <td>${money(Math.max(0,Number(job.calc.precioVenta||0)-(job.data.pagos||[]).reduce((sum,p)=>sum+Number(p.monto||0),0)))}</td>
           <td><div class="job-actions">
             <button type="button" data-quote="${job.id}" class="job-action">Descargar PDF</button>
-            ${((job.data.estadoTrabajo || "realizado") === "realizado" && job.data.productoId && appState.products.some(product=>product.id===job.data.productoId)) ? `<button type="button" data-add-production="${job.id}" class="job-action">Agregar producción</button>` : ""}
+            ${((job.data.estadoTrabajo || "realizado") === "realizado" && job.data.productoId && appState.products.some(product=>product.id===job.data.productoId)) ? `<button type="button" data-add-production="${job.id}" class="job-action">Registrar repetición</button>` : ""}
             <button type="button" data-job-payment="${job.id}" class="job-action">Registrar pago</button>
             ${job.data.estadoTrabajo !== 'realizado' ? `<button type="button" data-mark-realized="${job.id}" class="job-action">Marcar realizado</button>` : `<button type="button" data-duplicate="${job.id}" class="job-action">Copiar a nueva cotización</button>`}
             <button type="button" data-edit="${job.id}" class="job-action">Editar</button>
